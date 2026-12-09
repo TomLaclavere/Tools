@@ -1,20 +1,21 @@
-import numpy as np
-import matplotlib.pyplot as plt
 import time
-import emcee
-import corner
-from tqdm import tqdm
-import healpy as hp
-from camb import CAMBparams, get_results
 
-# ── Global settings ───────────────────────────────────────────────────────────
+import corner
+import emcee
+import healpy as hp
+import matplotlib.pyplot as plt
+import numpy as np
+from camb import CAMBparams, get_results
+from tqdm import tqdm
+
+# Global setting─
 NSIDE = 256  # HEALPix resolution
 NOISE_UK = 10.0  # white-noise per pixel [µK]
 # lmax = 3×nside is the HEALPix-supported ceiling for TT (spin-0); map2alm iter=3 deconvolves
 # the pixel window reliably in this range. Goes to ell~768: covers peaks 1, 2, and base of 3.
 LMAX_FACTOR = 3  # multiply by nside to get lmax
 
-# Planck-inspired linear binning (Plik likelihood uses uniform Δell, not log-spaced).
+# Planck-inspired linear binning
 # Log bins under-sample the acoustic peaks; uniform bins give ~equal modes per bin
 # and put several bins across each peak regardless of its ell position.
 DELTA_ELL_LO = 5  # bin width for ell < ELL_BREAK (feature-rich Sachs-Wolfe regime)
@@ -22,7 +23,7 @@ DELTA_ELL_HI = 30  # bin width for ell ≥ ELL_BREAK (acoustic peaks regime, Pla
 ELL_BREAK = 50  # transition multipole between fine and coarse binning
 
 
-# ── Helpers ───────────────────────────────────────────────────────────────────
+# Helper
 def camb_spectrum(params, lmax):
     """Return (ell, C_ell) [µK²] from CAMB.
 
@@ -46,13 +47,13 @@ def bin_spectrum(ell, cl, bin_edges):
     ell, cl = np.asarray(ell, dtype=float), np.asarray(cl, dtype=float)
     mask = (ell > 0) & (ell >= bin_edges[0]) & (ell < bin_edges[-1])
     el, cl_ = ell[mask], cl[mask]
-    w   = 2 * el + 1
-    idx = np.digitize(el, bin_edges) - 1   # 0-indexed bin for each mode
-    n   = len(bin_edges) - 1
+    w = 2 * el + 1
+    idx = np.digitize(el, bin_edges) - 1  # 0-indexed bin for each mode
+    n = len(bin_edges) - 1
 
-    W   = np.bincount(idx, weights=w,        minlength=n)
-    Wel = np.bincount(idx, weights=w * el,   minlength=n)
-    Wcl = np.bincount(idx, weights=w * cl_,  minlength=n)
+    W = np.bincount(idx, weights=w, minlength=n)
+    Wel = np.bincount(idx, weights=w * el, minlength=n)
+    Wcl = np.bincount(idx, weights=w * cl_, minlength=n)
 
     valid = W > 0
     return Wel[valid] / W[valid], Wcl[valid] / W[valid], W[valid]
@@ -64,13 +65,13 @@ def to_dl(ell, cl):
     return np.where(ell > 0, ell * (ell + 1) / (2 * np.pi) * cl, 0.0)
 
 
-# ── Analyser ──────────────────────────────────────────────────────────────────
+# Analyse
 class CMBAnalyzer:
     def __init__(self, nside=NSIDE, noise_uk=NOISE_UK):
         self.nside = nside
         self.lmax = LMAX_FACTOR * nside
         self.npix = 12 * nside**2
-        self.N_ell    = noise_uk**2 * 4 * np.pi / self.npix
+        self.N_ell = noise_uk**2 * 4 * np.pi / self.npix
         self.noise_uk = noise_uk
 
         # Planck-inspired hybrid linear binning:
@@ -86,7 +87,7 @@ class CMBAnalyzer:
         Also returns the unbinned (ell, cl_obs) for plotting.
         """
         _, cl_true = camb_spectrum(params_true, self.lmax)
-        sky  = hp.alm2map(hp.synalm(cl_true, lmax=self.lmax), nside=self.nside)
+        sky = hp.alm2map(hp.synalm(cl_true, lmax=self.lmax), nside=self.nside)
         sky += np.random.normal(0, self.noise_uk, self.npix)
 
         cl_obs = hp.alm2cl(hp.map2alm(sky, lmax=self.lmax))
@@ -156,7 +157,7 @@ class CMBAnalyzer:
 
         return best_params, sampler, flat_samples, chi2_med
 
-    # ── Diagnostic plots ─────────────────────────────────────────────────────
+    # Diagnostic plot─
     def plot_walkers(self, sampler, params_true, n_burn):
         """Plot MCMC walker chains for each parameter."""
         chain = sampler.get_chain()  # (n_chain_steps, n_walkers, n_params)
@@ -239,7 +240,7 @@ class CMBAnalyzer:
         fig = plt.figure(figsize=(14, 9))
         gs = fig.add_gridspec(2, 4, hspace=0.45, wspace=0.55)
 
-        # ── Power spectrum ────────────────────────────────────────────────────
+        # Power spectru
         ax = fig.add_subplot(gs[0, :])
         ax.plot(
             ell_obs[2:],
@@ -276,7 +277,7 @@ class CMBAnalyzer:
         ax.legend(fontsize=8)
         ax.grid(alpha=0.3)
 
-        # ── Parameter recovery ────────────────────────────────────────────────
+        # Parameter recovery
         for col, (key, label) in enumerate(
             zip(
                 ["omch2", "ombh2", "H0", "As"],
@@ -313,7 +314,7 @@ class CMBAnalyzer:
         return fig
 
 
-# ── Main ──────────────────────────────────────────────────────────────────────
+# Mai
 def main():
     print("=" * 60)
     print("CMB Power Spectrum Analysis")
