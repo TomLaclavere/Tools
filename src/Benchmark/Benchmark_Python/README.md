@@ -22,7 +22,7 @@ All results below were regenerated on the same machine with the corrected notebo
 
 ## Hardware
 
-- CPU: Intel Core i7-13700F (16 cores / 24 threads), 31 GB RAM
+- CPU: Intel Core i7-13700F (16 cores / 24 threads), 32 GB RAM
 - GPU: NVIDIA GeForce RTX 4070 Ti (12 GB), driver 620.85, CUDA 12
 - Versions: Python 3.11, NumPy 2.4, Numba 0.68, JAX 0.10 (`jax[cuda12]`)
 

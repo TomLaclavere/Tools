@@ -30,3 +30,9 @@ sphinx_documentation/docs/build/
 
 # Course material (kept locally, not published)
 src/Centrale/CMB/TD3.*
+
+# C++ benchmark build directories
+src/Benchmark/Benchmark_Cpp/build*/
+
+# clangd index
+.cache/

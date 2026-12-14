@@ -12,6 +12,7 @@ Personal sandbox where I keep **tests, benchmarks and reusable snippets** develo
 |---|---|
 | [`src/python_tools/`](src/python_tools/) | Reusable snippets: 3D vector angles & rotations (`vector_tools.py`), Plotly/Matplotlib/GetDist plotting helpers (`plot_tools.py`) |
 | [`src/Benchmark/Benchmark_Python/`](src/Benchmark/Benchmark_Python/) | Speed comparisons of pure Python, NumPy, Numba and JAX (CPU / GPU, with and without JIT), plus timing & profiling decorators |
+| [`src/Benchmark/Benchmark_Cpp/`](src/Benchmark/Benchmark_Cpp/) | Hadamard product in C++ with Google Benchmark: compiler optimisation levels, OpenMP, TBB, SYCL, StarPU and CUDA, compared with NumPy |
 | [`src/Centrale/CMB/`](src/Centrale/CMB/) | CMB practical work for the Centrale-Supélec cosmology course: power spectra with CAMB/HEALPix and an MCMC fit (`emcee`) of the TT spectrum |
 | [`sphinx_documentation/`](sphinx_documentation/) | Template showing how to build a Sphinx API documentation and deploy it automatically on GitHub Pages (example package: `mycosmo`) |
 

@@ -28,5 +28,12 @@
         "statusBar.debuggingForeground": "#e7e7e7",
         "statusBar.inactiveBackground": "#dd0531"
     },
-    "peacock.color": "#dd0531"
+    "peacock.color": "#dd0531",
+    "cmake.sourceDirectory": "${workspaceFolder}/src/Benchmark/Benchmark_Cpp",
+    "cmake.buildDirectory": "${workspaceFolder}/src/Benchmark/Benchmark_Cpp/build",
+    "[cpp]": {
+        "editor.rulers": [
+            110
+        ]
+    }
 }
