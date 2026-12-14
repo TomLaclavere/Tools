@@ -8,9 +8,9 @@ import numpy as np
 def measure_time(func):
     @wraps(func)
     def wrapper(*args, **kwargs):
-        start_time = time.time()
+        start_time = time.perf_counter()
         result = func(*args, **kwargs)
-        end_time = time.time()
+        end_time = time.perf_counter()
         elapsed_time = end_time - start_time
         print(f"Execution time for '{func.__name__}': {elapsed_time:.6f} seconds")
         return result, elapsed_time

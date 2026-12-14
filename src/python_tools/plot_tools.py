@@ -30,8 +30,6 @@ def plot_angle_3d(ax, origin, v1, v2, angle, num_points=1000, radius=0.5, **kwar
         Any kwarg for plt.plot()
     """       
     
-    #! This function can be moved in a more genral repostitory
-    
     v1_norm = v1 / np.linalg.norm(v1)
     v2_norm = v2 / np.linalg.norm(v2)
     
