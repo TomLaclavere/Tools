@@ -12,7 +12,7 @@ Comparison of execution time for the same computation written with:
 | Sum of squares | `sum_of_squares/benchmark_sum_of_squares*.ipynb` | ![](sum_of_squares/sum_of_squares_benchmark_cpu_only.png) |
 | Sine of an array | `sinus/benchmark_sinus*.ipynb` | ![](sinus/sinus_benchmark_CPU_only.png) |
 | Matrix multiplication | `matrix_multiplication/benchmark_matrix_multiplication*.ipynb` | ![](matrix_multiplication/matrix_product_benchmark_CPU_only.png) |
-| Linear regression (10⁴ → 10⁷ points) | `linear_regression/benchmark_reg_lin.ipynb` | ![](linear_regression/lin_reg_benchmark_10000000points.png) |
+| Linear regression (10^4 to 10^7 points) | `linear_regression/benchmark_reg_lin.ipynb` | ![](linear_regression/lin_reg_benchmark_10000000points.png) |
 
 `*_CPU_only.ipynb` notebooks run without a GPU; the others need a CUDA-enabled JAX.
 Notebook outputs are not stored in git: results are saved as PNG and interactive HTML (open the `.html` files in a browser).
@@ -27,10 +27,10 @@ Notebook outputs are not stored in git: results are saved as PNG and interactive
 ## Conclusions
 
 <!-- TODO: summarise what you learned, e.g. -->
-- Pure Python is …× slower than NumPy for …
-- Numba wins when …
-- JAX GPU only pays off above ~… elements; JIT is mandatory.
-- ⚠️ Never time the **first** call of a Numba / JAX-jitted function: it includes compilation. Warm up first.
+- Pure Python is ...x slower than NumPy for ...
+- Numba wins when ...
+- JAX GPU only pays off above ~... elements; JIT is mandatory.
+- Warning: never time the **first** call of a Numba / JAX-jitted function: it includes compilation. Warm up first.
 
 ## Timing helpers
 

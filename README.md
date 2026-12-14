@@ -1,10 +1,10 @@
 # Tools
 
-Personal sandbox where I keep **tests, benchmarks and reusable Python snippets** developed along my work in physics / cosmology.
+Personal sandbox where I keep **tests, benchmarks and reusable snippets** developed along my work in physics / cosmology, or for personal projects.
 
-> ⚠️ This is not a maintained library: code here is experimental, APIs may change without notice, and some scripts depend on data or hardware (GPU) that are not provided.
+> This is not a maintained library: code here is experimental, APIs may change without notice, and some scripts depend on data or hardware (GPU) that are not provided.
 
-📖 **Documentation:** https://tomlaclavere.github.io/Tools/
+**Documentation:** https://tomlaclavere.github.io/Tools/
 
 ## Contents
 
@@ -46,7 +46,7 @@ compute_angle([1, 0, 0], [0, 1, 0])  # -> pi / 2
 Run a script:
 
 ```bash
-python src/Centrale/CMB/cmb_fit.py
+cd src/Centrale/CMB && python cmb_fit.py   # figures are saved in the current folder
 ```
 
 ## Tests
