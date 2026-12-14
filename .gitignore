@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Environments
+.venv/
+venv/
+.environment_name
+
+# Sphinx build output (deployed by CI to gh-pages)
+sphinx_documentation/docs/build/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+
+# Local data / heavy outputs
+*.fits
+*.npy
+*.npz

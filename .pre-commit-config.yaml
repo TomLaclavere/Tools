@@ -1,0 +1,27 @@
+# Install once with: pre-commit install
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-added-large-files
+        args: ["--maxkb=1000"]
+        exclude: ^src/Centrale/  # course notebook kept with its outputs (needs external data to re-run)
+
+  # Strip notebook outputs so .ipynb files stay small in git
+  - repo: https://github.com/kynan/nbstripout
+    rev: 0.8.1
+    hooks:
+      - id: nbstripout
+        exclude: ^src/Centrale/
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.8.4
+    hooks:
+      - id: ruff
+        args: [--fix]
+        exclude: ^src/Centrale/CMB/TD3\.(py|ipynb)$  # course material, kept as provided
+      - id: ruff-format
+        exclude: ^src/Centrale/CMB/TD3\.(py|ipynb)$
