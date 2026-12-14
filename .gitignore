@@ -27,3 +27,6 @@ sphinx_documentation/docs/build/
 *.fits
 *.npy
 *.npz
+
+# Course material (kept locally, not published)
+src/Centrale/CMB/TD3.*

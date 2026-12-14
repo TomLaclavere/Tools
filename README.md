@@ -58,5 +58,4 @@ cd sphinx_documentation && python -m pytest mycosmo/tests
 
 ## License
 
-Code written by me is released under the [MIT License](LICENSE).
-Course material in `src/Centrale/` (TD statements) belongs to its original authors and is reproduced for personal study only.
+Released under the [MIT License](LICENSE).
