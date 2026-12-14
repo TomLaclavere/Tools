@@ -32,3 +32,4 @@ dependencies:
       - jax          # CPU only; for GPU: pip install -U "jax[cuda12]"
       - camb
       - getdist
+      - kaleido      # PNG export of plotly figures
