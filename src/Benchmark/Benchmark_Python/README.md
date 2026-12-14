@@ -18,44 +18,64 @@ Comparison of execution time for the same computation written with:
 Notebook outputs are not stored in git: results are saved as PNG and interactive HTML (open the `.html` files in a browser).
 PNG export uses `kaleido`, which needs Chrome: if `write_image` fails, run `plotly_get_chrome` once.
 
-**Status of the results:** the CPU-only results were regenerated with the corrected notebooks.
-The GPU results (`*_perso`, `*_GPU_only`, `lin_reg_*`) still come from the previous, buggy version of the notebooks
-and must be regenerated on a machine with a GPU.
+All results below were regenerated on the same machine with the corrected notebooks (December 2026).
 
 ## Hardware
 
-CPU-only results:
-- CPU: Intel Core Ultra 5 325 (8 threads), 30 GB RAM
-- Versions: Python 3.14, NumPy 2.5, Numba 0.68, JAX 0.12 (CPU)
+- CPU: Intel Core i7-13700F (16 cores / 24 threads), 31 GB RAM
+- GPU: NVIDIA GeForce RTX 4070 Ti (12 GB), driver 620.85, CUDA 12
+- Versions: Python 3.11, NumPy 2.4, Numba 0.68, JAX 0.10 (`jax[cuda12]`)
 
-GPU results:
-<!-- TODO: fill in when the GPU notebooks are re-run -->
-- GPU:
-- Versions:
+## Results
 
-## Conclusions
+Median times of the repeated calls, float64 everywhere. Pure Python is timed once.
 
-From the CPU-only results (median times, float64 everywhere):
+CPU only (`*_CPU_only.ipynb`):
 
 | Benchmark | Python | NumPy | Numba | JAX | JAX JIT |
 |---|---|---|---|---|---|
-| Sum of squares, 10^7 elements | 0.39 s | 12.6 ms | 5.8 ms | 14 ms | 0.84 ms |
-| Sine, 10^8 elements | 7.8 s | 1.44 s | 1.60 s | 0.14 s | 0.14 s |
-| Matrix product, 1000 x 1000 | 57 s | 9.0 ms | 0.58 s | 9.2 ms | 9.2 ms |
+| Sum of squares, 10^7 elements | 0.39 s | 11.7 ms | 4.8 ms | 5.3 ms | 0.90 ms |
+| Sine, 10^8 elements | 8.0 s | 1.11 s | 1.15 s | 0.23 s | 0.23 s |
+| Matrix product, 1000 x 1000 | 52 s | 4.5 ms | 0.48 s | 3.8 ms | 3.8 ms |
 
-- Pure Python loops are 5x (sine) to 6000x (matrix product) slower than NumPy: never loop over large arrays in Python.
-- Numba is the simplest speed-up for an explicit loop: on the sum of squares it is 2x faster than NumPy, because it does not
-  allocate the temporary array `x ** 2`. On a simple element-wise function (sine) it is only as fast as NumPy.
-- Do not rewrite with loops what a library already does: the naive Numba matrix product is 65x slower than `np.dot`,
+GPU (`benchmark_sum_of_squares.ipynb`, `benchmark_sinus.ipynb`, `benchmark_matrix_multiplication.ipynb`):
+
+| Benchmark | NumPy | JAX CPU JIT | JAX GPU | JAX GPU JIT |
+|---|---|---|---|---|
+| Sum of squares, 10^7 elements | 11.5 ms | 0.92 ms | 0.75 ms | 0.26 ms |
+| Sine, 10^7 elements | 110 ms | 24 ms | 0.84 ms | 1.0 ms |
+| Matrix product, 1000 x 1000 | 4.4 ms | 3.8 ms (CPU-only run) | 3.8 ms | 3.8 ms |
+
+Linear regression, gradient descent with 100 iterations (`benchmark_reg_lin.ipynb`, run with `N` = 10^4, 10^6, 10^7):
+
+| Points | Python | NumPy | Numba | Numba parallel | JAX CPU | JAX GPU | JAX GPU JIT |
+|---|---|---|---|---|---|---|---|
+| 10^4 | 58 ms | 1.5 ms | 0.40 ms | 6.5 ms | 0.26 s | 0.32 s | 2.3 ms |
+| 10^6 | 5.8 s | 0.25 s | 39 ms | 13 ms | 0.42 s | 0.31 s | 5.9 ms |
+| 10^7 | 59 s | 3.4 s | 0.61 s | 0.20 s | 4.6 s | 0.44 s | 37 ms |
+
+## Conclusions
+
+- Pure Python loops are 7x (sine) to 10000x (matrix product) slower than NumPy: never loop over large arrays in Python.
+- Numba is the simplest speed-up for an explicit loop: on the sum of squares it is 2.4x faster than NumPy, and 6x on the
+  linear regression, because it does not allocate temporary arrays. On a simple element-wise function (sine) it is only
+  as fast as NumPy.
+- Do not rewrite with loops what a library already does: the naive Numba matrix product is 100x slower than `np.dot`,
   which calls an optimized BLAS.
-- JAX on CPU is the fastest here: 10x faster than NumPy on the sine and 15x on the sum of squares with JIT
-  (multithreaded, vectorized code; JIT also fuses `x ** 2` and the sum into one pass). JIT matters when the function
-  chains several operations: for a single operation (sine) JAX with and without JIT are equal.
-- For the matrix product NumPy and JAX are equal: both call an optimized BLAS.
-- Compilation cost: the first Numba call takes 0.2 to 0.9 s, a few ms for JAX JIT. It only pays off if the function is
-  called many times or on large data.
+- Numba `parallel=True` only pays off on large data: 3x faster than serial Numba at 10^6 and 10^7 points, but 16x slower
+  at 10^4 points (thread start-up cost).
+- JAX on CPU beats NumPy on element-wise work: 5x on the sine and 13x on the sum of squares with JIT (multithreaded,
+  vectorized code; JIT also fuses `x ** 2` and the sum into one pass). For a single operation (sine) JIT changes nothing.
+- On the GPU, JAX is 45x (sum of squares) to 130x (sine) faster than NumPy, and 90x on the linear regression at 10^7
+  points with JIT.
+- Without JIT, JAX pays a dispatch cost for every operation: the 100-iteration regression takes ~0.3 s on GPU whatever
+  the size, slower than NumPy below 10^6 points. With `jit` + `fori_loop` the whole loop runs as one compiled kernel.
+- The GPU does not help the matrix product here: in float64, the RTX 4070 Ti (a consumer GPU, FP64 at 1/64 of the FP32
+  rate) is as fast as the CPU BLAS. Use float32 or a datacenter GPU for this kind of work.
+- On small data (10^4 points) the GPU is slower than Numba on CPU: transfer and launch costs dominate.
+- Compilation cost: the first Numba call takes 0.25 to 2 s, the first JAX JIT call 10 to 160 ms. It only pays off if
+  the function is called many times or on large data.
 - Warning: never time the **first** call of a Numba / JAX-jitted function: it includes compilation. Warm up first.
-- GPU: <!-- TODO: fill in when the GPU notebooks are re-run --> to be completed with the corrected GPU notebooks.
 
 ## Timing helpers
 
