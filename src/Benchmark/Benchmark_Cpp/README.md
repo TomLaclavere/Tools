@@ -239,7 +239,9 @@ python plot_results.py      # results/hadamard_summary.csv, hadamard_benchmark.h
 - The other executables use every core of the machine, with each framework's default thread count
   (OpenMP and TBB: one thread per hardware thread, hyper-threads included).
 - `plot_results.py` names each series after its JSON file, takes the median of the repetitions, and
-  times NumPy (`np.multiply(a, b, out=c)`) pinned on `REF_CPU` as another reference.
+  times NumPy (`np.multiply(a, b, out=c)`) pinned on `REF_CPU` as another reference. The figure has
+  one row per family (compiler on 1 core, CPU parallel, offload runtimes), with the
+  `-O3 -march=native` reference dashed in each row.
 
 ### Sub-procedure: same cores for every CPU backend
 
@@ -327,7 +329,7 @@ All results were checked against `std::transform`: no implementation gave a wron
   (task submission, data registration and partitioning). TBB beats the sequential version from
   2^16 elements, OpenMP from 2^18, StarPU from 2^20 (equal at 2^18). Below, stay sequential.
 - StarPU workers busy-wait on 15 cores during the whole run: in the same executable, the
-  sequential version is 3x slower (`bench_starpu/sequential` in the plot). This is why the parallel
+  sequential version was 3x slower (`bench_starpu/sequential` in the CSV). This is why the parallel
   executables no longer measure the sequential version.
 - CUDA is slower than one CPU core at every size: each call allocates GPU memory and copies 3 arrays over
   PCIe, which gives ~14 GB/s, below one CPU core. A GPU only pays off when the data stays on the GPU

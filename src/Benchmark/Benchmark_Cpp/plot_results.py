@@ -70,6 +70,47 @@ def time_numpy(n, n_repeat=5):
     return float(np.median(measures))
 
 
+REFERENCE_LABEL = "sequential -O3 -march=native"
+GPU_KERNELS = ("cuda", "sycl")
+
+
+def series_label(config, kernel):
+    """Legend label of one series, e.g. bench_O3 / sequential -> sequential -O3,
+    bench_openmp_8c / openmp -> openmp (8c), bench_starpu_cuda / starpu -> starpu (cuda)."""
+    if kernel == "numpy":
+        return "numpy"
+    if kernel == "sequential":
+        flags = config.removeprefix("bench_").replace("_native", " -march=native")
+        return f"sequential -{flags}"
+    suffix = config.removeprefix("bench_").removeprefix(kernel.split("_")[0]).strip("_")
+    return f"{kernel} ({suffix})" if suffix else kernel
+
+
+def group_series(results):
+    """Split the series into panels: {group title: [(label, {n: time})]}.
+
+    The sequential reference (-O3 -march=native) is repeated in every group for comparison.
+    Empty groups are dropped.
+    """
+    groups = {"Compiler, 1 core": [], "CPU parallel": [], "Offload runtimes": []}
+    for (config, kernel), by_n in results.items():
+        if kernel == "sequential" and not config.startswith("bench_O"):
+            continue  # older results: copy of the reference in every executable
+        label = series_label(config, kernel)
+        if kernel in ("sequential", "numpy"):
+            group = "Compiler, 1 core"
+        elif kernel.startswith(GPU_KERNELS) or "cuda" in config:
+            group = "Offload runtimes"
+        else:
+            group = "CPU parallel"
+        groups[group].append((label, by_n))
+    reference = [s for s in groups["Compiler, 1 core"] if s[0] == REFERENCE_LABEL]
+    for name in ("CPU parallel", "Offload runtimes"):
+        if groups[name]:
+            groups[name] += reference
+    return {name: series for name, series in groups.items() if series}
+
+
 def main():
     results = load_results()
     if not results:
@@ -85,49 +126,62 @@ def main():
             for n, t in by_n.items():
                 writer.writerow([config, kernel, n, t, n * BYTES_PER_ELEMENT / t / 1e9])
 
+    groups = group_series(results)
     fig = make_subplots(
-        rows=1, cols=2, subplot_titles=["Time per product", "Memory bandwidth"]
+        rows=len(groups),
+        cols=2,
+        subplot_titles=[
+            t for name in groups for t in (f"{name}: time", f"{name}: bandwidth")
+        ],
+        horizontal_spacing=0.08,
+        vertical_spacing=0.08,
     )
-    colors = qualitative.Plotly
-    for i, ((config, kernel), by_n) in enumerate(results.items()):
-        color = colors[i % len(colors)]  # same color in both panels
-        n = list(by_n)
-        t = list(by_n.values())
-        name = f"{config} / {kernel}"
-        fig.add_trace(
-            go.Scatter(
-                x=n,
-                y=t,
-                mode="lines+markers",
-                name=name,
-                legendgroup=name,
-                line={"color": color},
-            ),
-            row=1,
-            col=1,
-        )
-        fig.add_trace(
-            go.Scatter(
-                x=n,
-                y=[k * BYTES_PER_ELEMENT / s / 1e9 for k, s in zip(n, t)],
-                mode="lines+markers",
-                name=name,
-                legendgroup=name,
-                showlegend=False,
-                line={"color": color},
-            ),
-            row=1,
-            col=2,
+    for row, series in enumerate(groups.values(), start=1):
+        legend = "legend" if row == 1 else f"legend{row}"
+        for i, (label, by_n) in enumerate(series):
+            if label == REFERENCE_LABEL and row > 1:
+                line = {"color": "gray", "dash": "dash"}
+            else:
+                line = {"color": qualitative.Plotly[i % len(qualitative.Plotly)]}
+            n = list(by_n)
+            t = list(by_n.values())
+            bandwidth = [k * BYTES_PER_ELEMENT / s / 1e9 for k, s in zip(n, t)]
+            for col, y in ((1, t), (2, bandwidth)):
+                fig.add_trace(
+                    go.Scatter(
+                        x=n,
+                        y=y,
+                        mode="lines+markers",
+                        name=label,
+                        legend=legend,
+                        legendgroup=f"{row}/{label}",
+                        showlegend=col == 1,
+                        line=line,
+                        marker={"size": 5},
+                    ),
+                    row=row,
+                    col=col,
+                )
+        # One legend per row, right of the row, top-aligned with it
+        y_top = fig.layout[f"yaxis{2 * row - 1}"].domain[1]
+        fig.update_layout(
+            {legend: {"x": 1.02, "y": y_top, "yanchor": "top", "xanchor": "left"}}
         )
     fig.update_xaxes(type="log", title_text="Number of elements n")
-    fig.update_yaxes(type="log", title_text="Time (s)", row=1, col=1)
-    fig.update_yaxes(type="log", title_text="Bandwidth (GB/s)", row=1, col=2)
+    fig.update_yaxes(type="log")
+    for row in range(1, len(groups) + 1):
+        fig.update_yaxes(title_text="Time (s)", row=row, col=1)
+        fig.update_yaxes(title_text="Bandwidth (GB/s)", row=row, col=2)
     fig.update_layout(
-        title="Hadamard product c = a * b (double)", template="plotly_white"
+        title="Hadamard product c = a * b (double)",
+        template="plotly_white",
+        margin={"r": 230},
     )
 
     fig.write_html(HERE / "hadamard_benchmark.html", include_plotlyjs="cdn")
-    fig.write_image(HERE / "hadamard_benchmark.png", width=1400, height=600)
+    fig.write_image(
+        HERE / "hadamard_benchmark.png", width=1400, height=450 * len(groups)
+    )
     print(
         f"Written {RESULTS / 'hadamard_summary.csv'} and {HERE / 'hadamard_benchmark'}.html/.png"
     )
