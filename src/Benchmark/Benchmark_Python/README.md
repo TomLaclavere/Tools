@@ -11,16 +11,26 @@ How each framework works and how they compare: [Docs/frameworks.md](Docs/framewo
 
 | Benchmark | Notebook(s) | Results |
 |---|---|---|
-| Sum of squares | `sum_of_squares/benchmark_sum_of_squares*.ipynb` | ![](sum_of_squares/sum_of_squares_benchmark_cpu_only.png) |
-| Sine of an array | `sinus/benchmark_sinus*.ipynb` | ![](sinus/sinus_benchmark_CPU_only.png) |
-| Matrix multiplication | `matrix_multiplication/benchmark_matrix_multiplication*.ipynb` | ![](matrix_multiplication/matrix_product_benchmark_CPU_only.png) |
-| Linear regression (10^4 to 10^7 points) | `linear_regression/benchmark_reg_lin.ipynb` | ![](linear_regression/lin_reg_benchmark_10000000points.png) |
+| Sum of squares | `sum_of_squares/benchmark_sum_of_squares*.ipynb` | ![](sum_of_squares/arch-pc/sum_of_squares_benchmark_cpu_only.png) |
+| Sine of an array | `sinus/benchmark_sinus*.ipynb` | ![](sinus/arch-pc/sinus_benchmark_CPU_only.png) |
+| Matrix multiplication | `matrix_multiplication/benchmark_matrix_multiplication*.ipynb` | ![](matrix_multiplication/arch-pc/matrix_product_benchmark_CPU_only.png) |
+| Linear regression (10^4 to 10^7 points) | `linear_regression/benchmark_reg_lin.ipynb` | ![](linear_regression/arch-pc/lin_reg_benchmark_10000000points.png) |
 
 `*_CPU_only.ipynb` notebooks run without a GPU; the others need a CUDA-enabled JAX.
-Notebook outputs are not stored in git: results are saved as PNG and interactive HTML (open the `.html` files in a browser).
+Notebook outputs are not stored in git: results are saved as PNG, interactive HTML (open the `.html` files in a browser)
+and JSON (the times), in a folder named after the machine: `<benchmark>/<machine>/`. The machine name is `$MACHINE`,
+by default the short host name (set it before starting Jupyter, e.g. `MACHINE=laptop jupyter lab`); the results in
+git are in `arch-pc/`.
 PNG export uses `kaleido`, which needs Chrome: if `write_image` fails, run `plotly_get_chrome` once.
 
 All results below were regenerated on the same machine with the corrected notebooks (December 2026).
+
+### Comparing machines
+
+Run the notebooks on each machine with its own `MACHINE` name (on a machine without a GPU, only the
+`*_CPU_only.ipynb` ones), gather the `<benchmark>/<machine>/` folders in one repository, then run
+`python compare_machines.py`. For each figure measured on two machines or more, it writes
+`<benchmark>/<figure>_comparison.html/.png`: the median times side by side, one color per machine.
 
 ## Hardware
 
@@ -81,7 +91,7 @@ Linear regression, gradient descent with 100 iterations (`benchmark_reg_lin.ipyn
 
 ## Timing helpers
 
-- [`benchmark_utils.py`](benchmark_utils.py): used by all notebooks. `benchmark` times the first call (includes compilation) separately from the median of repeated calls and waits for JAX results; `check_results` verifies that all implementations agree; `plot_results` saves the bar chart.
+- [`benchmark_utils.py`](benchmark_utils.py): used by all notebooks. `benchmark` times the first call (includes compilation) separately from the median of repeated calls and waits for JAX results; `check_results` verifies that all implementations agree; `plot_results` saves the bar chart and the times in `<machine>/`.
 - [`minimal_time_decorator.py`](minimal_time_decorator.py): `@measure_time` prints and returns the execution time of a function.
 - [`profile_decorator.py`](profile_decorator.py): `@profile` / `@profile("tag")` accumulates call counts and total time per tag; `get_profiling_stats()` returns the summary.
 

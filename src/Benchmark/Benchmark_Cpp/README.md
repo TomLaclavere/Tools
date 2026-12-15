@@ -36,9 +36,11 @@ include/hadamard.hpp        signatures of all versions
 src/hadamard_<backend>.*    implementations
 bench/bench_hadamard.cpp    Google Benchmark harness: data, timing, bandwidth, result check
 CMakeLists.txt              one executable per configuration
-run_benchmarks.sh           runs all executables of a build directory -> results/<exe>.json
-run_core_budget.sh          runs OpenMP, TBB and StarPU on the same core sets -> results/<exe>_<label>.json
-plot_results.py             results/*.json + NumPy reference -> CSV and figure
+run_benchmarks.sh           runs all executables of a build directory -> results/<machine>/<exe>.json
+run_core_budget.sh          runs OpenMP, TBB and StarPU on the same core sets -> results/<machine>/<exe>_<label>.json
+bench_numpy.py              NumPy reference, called by run_benchmarks.sh -> results/<machine>/numpy.json
+plot_results.py             results/<machine>/*.json -> CSV and figure per machine, comparison figure
+results/arch-pc/            results of the i7-13700F / RTX 4070 Ti machine
 ```
 
 The harness checks every result against `std::transform(..., std::multiplies<>())`: a wrong
@@ -208,14 +210,15 @@ leave one core for the main thread.
 export HWLOC_COMPONENTS=-gl STARPU_SCHED=dmda
 exe=build-starpu-cuda/bench_starpu_cuda
 opts="--benchmark_repetitions=5 --benchmark_out_format=json"
+out=results/${MACHINE:-${HOSTNAME%%.*}}
 
 # 1. calibration: the first runs measure each task size on CPU and GPU (stored in ~/.starpu)
 STARPU_NCPU=14 STARPU_NCUDA=1 STARPU_CALIBRATE=1 $exe
 
 # 2. measurements
-STARPU_NCPU=15 STARPU_NCUDA=0 $exe $opts --benchmark_out=results/bench_starpu_cuda_cpu.json
-STARPU_NCPU=0  STARPU_NCUDA=1 $exe $opts --benchmark_out=results/bench_starpu_cuda_gpu.json
-STARPU_NCPU=14 STARPU_NCUDA=1 $exe $opts --benchmark_out=results/bench_starpu_cuda_both.json
+STARPU_NCPU=15 STARPU_NCUDA=0 $exe $opts --benchmark_out=$out/bench_starpu_cuda_cpu.json
+STARPU_NCPU=0  STARPU_NCUDA=1 $exe $opts --benchmark_out=$out/bench_starpu_cuda_gpu.json
+STARPU_NCPU=14 STARPU_NCUDA=1 $exe $opts --benchmark_out=$out/bench_starpu_cuda_both.json
 ```
 
 
@@ -226,22 +229,33 @@ STARPU_NCPU=14 STARPU_NCUDA=1 $exe $opts --benchmark_out=results/bench_starpu_cu
 ```bash
 # REF_CPU: core for the sequential reference (bench_O*), a P-core on a hybrid CPU (default 0)
 # STARPU_NCPU: number of cores minus one (the main thread, which submits the tasks, needs a core)
-export REF_CPU=0 STARPU_NCPU=15
+# MACHINE: results folder, results/<MACHINE>/ (default: the short host name), one name per machine
+export MACHINE=arch-pc REF_CPU=0 STARPU_NCPU=15    # e.g. MACHINE=laptop STARPU_NCPU=7 on an 8-core laptop
 ./run_benchmarks.sh build --benchmark_repetitions=5          # one build directory at a time
 ./run_benchmarks.sh build-starpu --benchmark_repetitions=5
 ./run_benchmarks.sh build-cuda --benchmark_repetitions=5
 ./run_benchmarks.sh build-sycl --benchmark_repetitions=5
-python plot_results.py      # results/hadamard_summary.csv, hadamard_benchmark.html/.png
+python plot_results.py      # results/<machine>/hadamard_summary.csv and hadamard_benchmark.html/.png
 ```
 
 - `bench_O*` (the sequential reference) run pinned on `REF_CPU`: unpinned, the scheduler may put them
   on an E-core, 30 to 50% slower.
 - The other executables use every core of the machine, with each framework's default thread count
   (OpenMP and TBB: one thread per hardware thread, hyper-threads included).
-- `plot_results.py` names each series after its JSON file, takes the median of the repetitions, and
-  times NumPy (`np.multiply(a, b, out=c)`) pinned on `REF_CPU` as another reference. The figure has
-  one row per family (compiler on 1 core, CPU parallel, offload runtimes), with the
+- `run_benchmarks.sh` also times NumPy (`np.multiply(a, b, out=c)`, [`bench_numpy.py`](bench_numpy.py))
+  pinned on `REF_CPU` as another reference, when the build directory contains the `bench_O*`
+  executables. It uses `$PYTHON` (default `python3`), which needs NumPy.
+- `plot_results.py` names each series after its JSON file and takes the median of the repetitions.
+  The figure has one row per family (compiler on 1 core, CPU parallel, offload runtimes), with the
   `-O3 -march=native` reference dashed in each row.
+
+### Comparing machines
+
+Run the procedures on each machine with its own `MACHINE` name, gather the `results/<machine>/`
+folders in one repository, then run `python plot_results.py`. Besides the figure of each machine, it
+writes `results/hadamard_comparison.html/.png`: every series measured on two machines or more, one
+color per series and one line style per machine. Only the executables built on both machines are
+compared (e.g. no CUDA on a laptop without an NVIDIA GPU).
 
 ### Sub-procedure: same cores for every CPU backend
 
@@ -256,7 +270,7 @@ the same resources. `run_core_budget.sh` runs OpenMP, TBB and StarPU on the same
     -- --benchmark_repetitions=5
 ```
 
-Results go to `results/bench_<backend>_<label>.json`. OpenMP and TBB start one thread per CPU of
+Results go to `results/<machine>/bench_<backend>_<label>.json`. OpenMP and TBB start one thread per CPU of
 the set; StarPU gets one worker per CPU minus one, the remaining CPU being for the main thread.
 
 ### Sub-procedure: SYCL device
@@ -268,8 +282,9 @@ JSON output (`"sycl_device"` in `context`). Choose it with `ONEAPI_DEVICE_SELECT
 ```bash
 exe=build-sycl/bench_sycl
 opts="--benchmark_repetitions=5 --benchmark_out_format=json"
-ONEAPI_DEVICE_SELECTOR=opencl:cpu $exe $opts --benchmark_out=results/bench_sycl_cpu.json
-ONEAPI_DEVICE_SELECTOR=cuda:gpu   $exe $opts --benchmark_out=results/bench_sycl_gpu.json  # needs the Codeplay plugin
+out=results/${MACHINE:-${HOSTNAME%%.*}}
+ONEAPI_DEVICE_SELECTOR=opencl:cpu $exe $opts --benchmark_out=$out/bench_sycl_cpu.json
+ONEAPI_DEVICE_SELECTOR=cuda:gpu   $exe $opts --benchmark_out=$out/bench_sycl_gpu.json  # needs the Codeplay plugin
 ```
 
 There is no "SYCL on CPU + GPU" mode: a queue is bound to one device, splitting the work between two
@@ -286,7 +301,8 @@ These results were measured with the previous procedure (December 14): sizes wit
 a sequential reference inside every executable, GPU versions with transfers only, SYCL device not
 recorded. Rerun with the [main procedure](#main-procedure) and the sub-procedures to update them.
 
-How it was run (5 repetitions, median):
+Files: [`results/arch-pc/`](results/arch-pc/). How it was run (5 repetitions, median; at the time,
+outputs went directly to `results/` and NumPy was timed by `plot_results.py`):
 
 ```bash
 # sequential-only executables (O0, O2, O3, O3_native), pinned on a P-core
@@ -298,7 +314,7 @@ STARPU_NCPU=15 ./run_benchmarks.sh build-starpu --benchmark_repetitions=5
 The sequential executables are pinned on a P-core: unpinned, the scheduler can put the process on
 an E-core (30 to 50% slower), which gave a fake 5x difference between `-O2` and `-O3` in a first run.
 
-![](hadamard_benchmark.png)
+![](results/arch-pc/hadamard_benchmark.png)
 
 Time per product (microseconds); bandwidth = 24 bytes per element / time:
 

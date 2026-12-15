@@ -1,17 +1,17 @@
 """Plot the Hadamard product benchmark results.
 
-Reads the Google Benchmark JSON files written by run_benchmarks.sh in results/,
-times NumPy (np.multiply) on the same sizes as a reference, then writes:
-- results/hadamard_summary.csv: one line per (configuration, kernel, size);
-- hadamard_benchmark.html and hadamard_benchmark.png: time and bandwidth vs size.
+Reads the JSON files written by run_benchmarks.sh in results/<machine>/ (Google Benchmark
+for the C++ versions, bench_numpy.py for the NumPy reference), then writes for each machine:
+- results/<machine>/hadamard_summary.csv: one line per (configuration, kernel, size);
+- results/<machine>/hadamard_benchmark.html and .png: time and bandwidth vs size.
+With results from two machines or more, it also writes results/hadamard_comparison.html
+and .png: the series measured on several machines, one line style per machine.
 
 Usage: python plot_results.py
 """
 
 import csv
 import json
-import os
-import time
 from collections import defaultdict
 from pathlib import Path
 
@@ -24,12 +24,13 @@ HERE = Path(__file__).parent
 RESULTS = HERE / "results"
 SECONDS_PER_UNIT = {"ns": 1e-9, "us": 1e-6, "ms": 1e-3, "s": 1.0}
 BYTES_PER_ELEMENT = 3 * 8  # a and b read, c written, in double precision
+ROW_HEIGHT = 450  # pixels per row of panels in the PNG
 
 
-def load_results():
-    """Return {(config, kernel): {n: median time in s}} from results/bench_*.json."""
+def load_results(directory):
+    """Return {(config, kernel): {n: median time in s}} from directory/*.json."""
     times = defaultdict(lambda: defaultdict(list))
-    for path in sorted(RESULTS.glob("bench_*.json")):
+    for path in sorted(directory.glob("*.json")):
         data = json.loads(path.read_text())
         # File name, not the executable name: one executable can be run with several
         # settings (e.g. bench_starpu_cuda with STARPU_NCUDA=0 or 1) into different files
@@ -49,27 +50,6 @@ def load_results():
     }
 
 
-def time_numpy(n, n_repeat=5):
-    """Median time of np.multiply(a, b, out=c) for arrays of n doubles.
-
-    Pinned on REF_CPU (default 0), like the sequential C++ reference in run_benchmarks.sh.
-    """
-    if hasattr(os, "sched_setaffinity"):  # Linux only
-        os.sched_setaffinity(0, {int(os.environ.get("REF_CPU", "0"))})
-    rng = np.random.default_rng(42)
-    a, b = rng.uniform(-1, 1, n), rng.uniform(-1, 1, n)
-    c = np.empty(n)
-    number = max(1, 10_000_000 // n)  # several calls per measurement for small n
-    np.multiply(a, b, out=c)  # warm-up
-    measures = []
-    for _ in range(n_repeat):
-        t0 = time.perf_counter()
-        for _ in range(number):
-            np.multiply(a, b, out=c)
-        measures.append((time.perf_counter() - t0) / number)
-    return float(np.median(measures))
-
-
 REFERENCE_LABEL = "sequential -O3 -march=native"
 GPU_KERNELS = ("cuda", "sycl")
 
@@ -86,11 +66,11 @@ def series_label(config, kernel):
     return f"{kernel} ({suffix})" if suffix else kernel
 
 
-def group_series(results):
+def group_series(results, add_reference=True):
     """Split the series into panels: {group title: [(label, {n: time})]}.
 
-    The sequential reference (-O3 -march=native) is repeated in every group for comparison.
-    Empty groups are dropped.
+    With add_reference, the sequential reference (-O3 -march=native) is repeated in every
+    group for comparison. Empty groups are dropped.
     """
     groups = {"Compiler, 1 core": [], "CPU parallel": [], "Offload runtimes": []}
     for (config, kernel), by_n in results.items():
@@ -106,27 +86,16 @@ def group_series(results):
         groups[group].append((label, by_n))
     reference = [s for s in groups["Compiler, 1 core"] if s[0] == REFERENCE_LABEL]
     for name in ("CPU parallel", "Offload runtimes"):
-        if groups[name]:
+        if groups[name] and add_reference:
             groups[name] += reference
     return {name: series for name, series in groups.items() if series}
 
 
-def main():
-    results = load_results()
-    if not results:
-        raise SystemExit(f"No valid result in {RESULTS}: run ./run_benchmarks.sh first")
+def make_figure(groups, title):
+    """One row per group, time and bandwidth panels, one legend per row.
 
-    sizes = sorted({n for by_n in results.values() for n in by_n})
-    results[("python", "numpy")] = {n: time_numpy(n) for n in sizes}
-
-    with open(RESULTS / "hadamard_summary.csv", "w", newline="") as f:
-        writer = csv.writer(f)
-        writer.writerow(["config", "kernel", "n", "time_s", "bandwidth_GB_s"])
-        for (config, kernel), by_n in results.items():
-            for n, t in by_n.items():
-                writer.writerow([config, kernel, n, t, n * BYTES_PER_ELEMENT / t / 1e9])
-
-    groups = group_series(results)
+    groups: {group title: [(legend name, {n: time}, line style)]}.
+    """
     fig = make_subplots(
         rows=len(groups),
         cols=2,
@@ -134,15 +103,11 @@ def main():
             t for name in groups for t in (f"{name}: time", f"{name}: bandwidth")
         ],
         horizontal_spacing=0.08,
-        vertical_spacing=0.08,
+        vertical_spacing=120 / (ROW_HEIGHT * len(groups)),  # 120 px between rows
     )
     for row, series in enumerate(groups.values(), start=1):
         legend = "legend" if row == 1 else f"legend{row}"
-        for i, (label, by_n) in enumerate(series):
-            if label == REFERENCE_LABEL and row > 1:
-                line = {"color": "gray", "dash": "dash"}
-            else:
-                line = {"color": qualitative.Plotly[i % len(qualitative.Plotly)]}
+        for name, by_n, line in series:
             n = list(by_n)
             t = list(by_n.values())
             bandwidth = [k * BYTES_PER_ELEMENT / s / 1e9 for k, s in zip(n, t)]
@@ -152,9 +117,9 @@ def main():
                         x=n,
                         y=y,
                         mode="lines+markers",
-                        name=label,
+                        name=name,
                         legend=legend,
-                        legendgroup=f"{row}/{label}",
+                        legendgroup=f"{row}/{name}",
                         showlegend=col == 1,
                         line=line,
                         marker={"size": 5},
@@ -172,19 +137,103 @@ def main():
     for row in range(1, len(groups) + 1):
         fig.update_yaxes(title_text="Time (s)", row=row, col=1)
         fig.update_yaxes(title_text="Bandwidth (GB/s)", row=row, col=2)
-    fig.update_layout(
-        title="Hadamard product c = a * b (double)",
-        template="plotly_white",
-        margin={"r": 230},
-    )
+    fig.update_layout(title=title, template="plotly_white", margin={"r": 260})
+    return fig
 
-    fig.write_html(HERE / "hadamard_benchmark.html", include_plotlyjs="cdn")
-    fig.write_image(
-        HERE / "hadamard_benchmark.png", width=1400, height=450 * len(groups)
+
+def save(fig, path, n_rows):
+    """Write path.html and path.png."""
+    fig.write_html(path.with_suffix(".html"), include_plotlyjs="cdn")
+    fig.write_image(path.with_suffix(".png"), width=1400, height=ROW_HEIGHT * n_rows)
+    print(f"Written {path}.html/.png")
+
+
+def color(i):
+    return qualitative.Plotly[i % len(qualitative.Plotly)]
+
+
+def machine_figure(machine, results):
+    """Figure of one machine: the reference is dashed gray in the rows after the first."""
+    groups = {}
+    for row, (name, series) in enumerate(group_series(results).items()):
+        groups[name] = [
+            (
+                label,
+                by_n,
+                {"color": "gray", "dash": "dash"}
+                if label == REFERENCE_LABEL and row > 0
+                else {"color": color(i)},
+            )
+            for i, (label, by_n) in enumerate(series)
+        ]
+    title = f"Hadamard product c = a * b (double), {machine}"
+    return make_figure(groups, title), len(groups)
+
+
+def comparison_figure(per_machine):
+    """Series measured on two machines or more: one color per series, one dash per machine."""
+    dashes = ["solid", "dash", "dot", "dashdot"]
+    by_group = defaultdict(
+        lambda: defaultdict(dict)
+    )  # group -> label -> machine -> by_n
+    for machine, results in per_machine.items():
+        for name, series in group_series(results, add_reference=False).items():
+            for label, by_n in series:
+                by_group[name][label][machine] = by_n
+    groups = {}
+    for name, labels in by_group.items():
+        shared = [label for label, runs in labels.items() if len(runs) > 1]
+        groups[name] = [
+            (
+                f"{label} ({machine})",
+                labels[label][machine],
+                {"color": color(i), "dash": dashes[j % len(dashes)]},
+            )
+            for i, label in enumerate(shared)
+            for j, machine in enumerate(per_machine)
+            if machine in labels[label]
+        ]
+    groups = {name: series for name, series in groups.items() if series}
+    if not groups:
+        return None, 0
+    title = "Hadamard product c = a * b (double): " + " vs ".join(per_machine)
+    return make_figure(groups, title), len(groups)
+
+
+def main():
+    machines = sorted(
+        d for d in RESULTS.iterdir() if d.is_dir() and any(d.glob("*.json"))
     )
-    print(
-        f"Written {RESULTS / 'hadamard_summary.csv'} and {HERE / 'hadamard_benchmark'}.html/.png"
-    )
+    per_machine = {}
+    for directory in machines:
+        results = load_results(directory)
+        if not results:
+            print(f"No valid result in {directory}")
+            continue
+        per_machine[directory.name] = results
+
+        with open(directory / "hadamard_summary.csv", "w", newline="") as f:
+            writer = csv.writer(f)
+            writer.writerow(["config", "kernel", "n", "time_s", "bandwidth_GB_s"])
+            for (config, kernel), by_n in results.items():
+                for n, t in by_n.items():
+                    writer.writerow(
+                        [config, kernel, n, t, n * BYTES_PER_ELEMENT / t / 1e9]
+                    )
+        print(f"Written {directory / 'hadamard_summary.csv'}")
+        fig, n_rows = machine_figure(directory.name, results)
+        save(fig, directory / "hadamard_benchmark", n_rows)
+
+    if not per_machine:
+        raise SystemExit(
+            f"No valid result in {RESULTS}/<machine>: run ./run_benchmarks.sh first"
+        )
+    if len(per_machine) > 1:
+        fig, n_rows = comparison_figure(per_machine)
+        if fig is None:
+            print("No series measured on two machines: no comparison figure")
+        else:
+            save(fig, RESULTS / "hadamard_comparison", n_rows)
 
 
 if __name__ == "__main__":

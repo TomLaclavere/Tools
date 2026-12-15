@@ -1,0 +1,73 @@
+{
+ "context": {
+  "date": "2026-12-14",
+  "host_name": "arch-pc",
+  "config": "numpy",
+  "note": "medians recovered from hadamard_summary.csv (timed by the former plot_results.py)"
+ },
+ "benchmarks": [
+  {
+   "run_name": "numpy/1024",
+   "run_type": "iteration",
+   "repetition_index": 0,
+   "real_time": 6.758917562456982e-07,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/4096",
+   "run_type": "iteration",
+   "repetition_index": 0,
+   "real_time": 1.5029311758226987e-06,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/16384",
+   "run_type": "iteration",
+   "repetition_index": 0,
+   "real_time": 4.995003278278001e-06,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/65536",
+   "run_type": "iteration",
+   "repetition_index": 0,
+   "real_time": 2.0578013157702164e-05,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/262144",
+   "run_type": "iteration",
+   "repetition_index": 0,
+   "real_time": 9.936155263283964e-05,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/1048576",
+   "run_type": "iteration",
+   "repetition_index": 0,
+   "real_time": 0.00043062599999959476,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/4194304",
+   "run_type": "iteration",
+   "repetition_index": 0,
+   "real_time": 0.002862870499939163,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/16777216",
+   "run_type": "iteration",
+   "repetition_index": 0,
+   "real_time": 0.012382684999920457,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/67108864",
+   "run_type": "iteration",
+   "repetition_index": 0,
+   "real_time": 0.04963232299996889,
+   "time_unit": "s"
+  }
+ ]
+}

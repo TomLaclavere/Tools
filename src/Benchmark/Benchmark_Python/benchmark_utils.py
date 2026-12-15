@@ -3,10 +3,16 @@
 - ``benchmark``: time the first call (includes Numba / JAX compilation) separately
   from the following calls, and report the median of the repeated calls.
 - ``check_results``: verify that every implementation returns the same values.
-- ``plot_results``: bar chart of first-call and median times, saved as HTML and PNG.
+- ``plot_results``: bar chart of first-call and median times, saved as HTML and PNG,
+  with the times as JSON, in a folder named after the machine (``machine_name``).
+- ``bar_chart``: the grouped bar chart used by ``plot_results`` and ``compare_machines.py``.
 """
 
+import json
+import os
+import socket
 import time
+from pathlib import Path
 
 import jax
 import numpy as np
@@ -61,38 +67,87 @@ def check_results(results, reference, rtol=1e-6):
     print(f"All {len(results)} implementations agree with {reference} (rtol={rtol})")
 
 
-def plot_results(timings, title, filename):
-    """Plot first-call and median times on a log scale, save ``filename``.html and .png."""
-    labels = list(timings)
-    first = [timings[k][0] for k in labels]
-    median = [timings[k][1] for k in labels]
+def _format_time(t):
+    """Seconds as a short readable string: 58.6 s, 202 ms, 264 us, 85 ns."""
+    for unit, scale in (("s", 1), ("ms", 1e-3), ("us", 1e-6)):
+        if t >= scale:
+            return f"{t / scale:.3g} {unit}"
+    return f"{t / 1e-9:.3g} ns"
 
+
+def machine_name():
+    """$MACHINE, by default the short host name: results are saved in a folder of that name."""
+    return os.environ.get("MACHINE") or socket.gethostname().split(".")[0]
+
+
+def bar_chart(bars, title):
+    """Grouped bar chart of times on a log scale.
+
+    bars: list of (legend name, labels, times in seconds); a time can be None (no bar).
+    """
     fig = go.Figure(
         data=[
             go.Bar(
-                name="First call (includes compilation)",
+                name=name,
                 x=labels,
-                y=first,
-                text=[f"{t:.2e}" for t in first],
-                textposition="auto",
-            ),
-            go.Bar(
-                name="Median of repeated calls",
-                x=labels,
-                y=median,
-                text=[f"{t:.2e}" for t in median],
-                textposition="auto",
-            ),
+                y=times,
+                text=[_format_time(t) if t is not None else "" for t in times],
+                textposition="outside",
+                textangle=0,
+                cliponaxis=False,
+            )
+            for name, labels, times in bars
         ]
+    )
+    # Ticks at each power of ten only, labelled with a unit
+    values = [t for _, _, times in bars for t in times if t is not None]
+    decades = range(
+        int(np.floor(np.log10(min(values)))),
+        int(np.ceil(np.log10(max(values)))) + 1,
     )
     fig.update_layout(
         title=title,
         xaxis_title="Implementation",
-        yaxis_title="Execution Time (seconds)",
-        yaxis={"type": "log"},
+        yaxis={
+            "type": "log",
+            "title": "Execution time",
+            "tickvals": [10.0**d for d in decades],
+            "ticktext": [_format_time(10.0**d) for d in decades],
+        },
         barmode="group",
+        legend={"orientation": "h", "x": 0, "y": 1.02, "yanchor": "bottom"},
         template="plotly_white",
     )
-    fig.write_html(f"{filename}.html", include_plotlyjs="cdn")
-    fig.write_image(f"{filename}.png", width=1100, height=600)
+    return fig
+
+
+def save_figure(fig, path):
+    """Write ``path``.html and ``path``.png."""
+    fig.write_html(f"{path}.html", include_plotlyjs="cdn")
+    fig.write_image(f"{path}.png", width=1100, height=600)
+
+
+def plot_results(timings, title, filename):
+    """Plot first-call and median times on a log scale.
+
+    Saves ``<machine>/<filename>``.html, .png and .json (the times, for
+    ``compare_machines.py``), ``<machine>`` being given by ``machine_name()``.
+    """
+    labels = list(timings)
+    fig = bar_chart(
+        [
+            (
+                "First call (includes compilation)",
+                labels,
+                [timings[k][0] for k in labels],
+            ),
+            ("Median of repeated calls", labels, [timings[k][1] for k in labels]),
+        ],
+        title,
+    )
+    machine = machine_name()
+    Path(machine).mkdir(exist_ok=True)
+    save_figure(fig, Path(machine) / filename)
+    data = {"machine": machine, "title": title, "timings": timings}
+    (Path(machine) / f"{filename}.json").write_text(json.dumps(data, indent=1))
     fig.show()
