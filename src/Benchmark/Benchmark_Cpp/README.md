@@ -48,7 +48,8 @@ implementation is reported as `ERROR OCCURRED: 'wrong result: c != a * b'` and l
 
 Only what you need: the CPU versions need a compiler and CMake; TBB, SYCL, StarPU and CUDA
 are optional. Google Benchmark does not need to be installed: CMake downloads it and builds it in Release.
-Tested: Ubuntu CPU builds (compiler, CMake, OpenMP, TBB, StarPU) and Arch Linux, all backends.
+Tested: Ubuntu CPU builds (compiler, CMake, OpenMP, TBB, StarPU) and Arch Linux, all backends, before
+the December 15 changes: the resident GPU variants and `bench_starpu_cuda` have not been compiled yet.
 The Fedora and macOS commands follow the official package names but were not tested.
 
 | Package | Ubuntu / Debian | Fedora | Arch Linux | macOS (Homebrew) |
@@ -189,8 +190,9 @@ The same StarPU code, with a second implementation of the codelet
 the GPU, StarPU copies the chunks to the GPU and back by itself. A performance model lets the `dmda`
 scheduler predict where each task finishes first.
 
-StarPU must be built with CUDA. In the Arch Linux build above, replace `--disable-cuda` by
-`--enable-cuda --with-cuda-dir=/opt/cuda`, then check that a CUDA worker is listed:
+StarPU must be built with CUDA (Ubuntu's `libstarpu-dev` is not). In the Arch Linux build above,
+replace `--disable-cuda` by `--enable-cuda --with-cuda-dir=/opt/cuda`, then check that a CUDA worker
+is listed:
 
 ```bash
 starpu_machine_display          # must show "CUDA 0 (...)"
@@ -275,7 +277,7 @@ StarPU does (`bench_starpu_cuda`, see above).
 ## Results
 
 Machine: Intel Core i7-13700F (8 P-cores + 8 E-cores, 24 threads; L2 2 MB per P-core, L3 30 MB),
-31 GB RAM, NVIDIA GeForce RTX 4070 Ti (PCIe). GCC 16.2, CUDA 13.5, oneAPI `icpx` 2026.0, oneTBB 2023.2,
+32 GB RAM, NVIDIA GeForce RTX 4070 Ti (PCIe). GCC 16.2, CUDA 13.5, oneAPI `icpx` 2026.0, oneTBB 2023.2,
 StarPU 1.4.12, NumPy 2.4. December 2026.
 
 These results were measured with the previous procedure (December 14): sizes with a factor 4,

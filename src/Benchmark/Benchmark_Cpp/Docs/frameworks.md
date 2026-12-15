@@ -10,6 +10,10 @@ about 70 GB/s of RAM bandwidth) with an NVIDIA RTX 4070 Ti. A few experiments th
 CSV (thread counts, TBB partitioners, StarPU worker counts) were run on a laptop with an Intel
 Core Ultra 5 325 (4 P-cores + 4 E-cores): they are marked "laptop".
 
+These results were measured on December 14 with the previous procedure (see the README): sizes with
+a factor 4, GPU versions with transfers only. The resident GPU variants and the core-budget runs
+have no results yet.
+
 Contents:
 
 1. [The test problem](#1-the-test-problem)
@@ -486,7 +490,7 @@ operations ("ufuncs") are compiled C loops with SIMD dispatch for the running CP
 | Load balancing | schedule clause | automatic (stealing) | scheduler policies | runtime | hardware |
 | Data movement | none (shared memory) | none (shared memory) | automatic | explicit (USM) or automatic (buffers) | explicit |
 | Main thread | works | works | submits and waits | submits and waits | submits and waits |
-| Lines in `src/` | 9 | 15 | 71 | 34 | 52 |
+| Lines in `src/` | 9 | 15 | 88 (+30 for the CUDA codelet) | 88 (both variants) | 94 (both variants) |
 | Installation | in GCC | one package | package or source build | oneAPI compiler | NVIDIA toolkit + GPU |
 
 **Measurements** (i7-13700F / RTX 4070 Ti).
