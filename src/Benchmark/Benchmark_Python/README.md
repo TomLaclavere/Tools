@@ -38,6 +38,9 @@ Run the notebooks on each machine (each gets its own folder; on a machine withou
 - GPU: NVIDIA GeForce RTX 4070 Ti (12 GB), driver 620.85, CUDA 12
 - Versions: Python 3.11, NumPy 2.4, Numba 0.68, JAX 0.10 (`jax[cuda12]`)
 
+Second machine (CPU-only notebooks): Intel Core Ultra 5 325 laptop (4 P-cores + 4 low-power E-cores, 8 threads),
+32 GB RAM, no NVIDIA GPU; Python 3.11, NumPy 2.4, Numba 0.68, JAX 0.10 (CPU).
+
 ## Results
 
 Median times of the repeated calls, float64 everywhere. Pure Python is timed once.
@@ -65,6 +68,29 @@ Linear regression, gradient descent with 100 iterations (`benchmark_reg_lin.ipyn
 | 10^4 | 58 ms | 1.5 ms | 0.40 ms | 6.5 ms | 0.26 s | 0.32 s | 2.3 ms |
 | 10^6 | 5.8 s | 0.25 s | 39 ms | 13 ms | 0.42 s | 0.31 s | 5.9 ms |
 | 10^7 | 59 s | 3.4 s | 0.61 s | 0.20 s | 4.6 s | 0.44 s | 37 ms |
+
+CPU only on the second machine, Intel Core Ultra 5 325 (December 15, 2026):
+
+| Benchmark | Python | NumPy | Numba | JAX | JAX JIT |
+|---|---|---|---|---|---|
+| Sum of squares, 10^7 elements | 0.40 s | 11.3 ms | 5.5 ms | 14.0 ms | 0.99 ms |
+| Sine, 10^8 elements | 8.3 s | 1.65 s | 2.20 s | 0.84 s | 0.84 s |
+| Matrix product, 1000 x 1000 | 57 s | 17 ms | 0.78 s | 15 ms | 15 ms |
+
+Compared with the i7-13700F ([`compare_machines.py`](compare_machines.py), median times side by side):
+
+![](sum_of_squares/sum_of_squares_benchmark_cpu_only_comparison.png)
+![](sinus/sinus_benchmark_CPU_only_comparison.png)
+![](matrix_multiplication/matrix_product_benchmark_CPU_only_comparison.png)
+
+- Code that runs on one core (pure Python, NumPy element-wise, Numba) is as fast to 1.9x slower on
+  the laptop: the speed of one core and of the memory are close on both machines.
+- Code that uses every core on compute-heavy work (JAX on the sine, the BLAS matrix product of NumPy
+  and JAX) is 3.5x to 4x slower: 8 threads against 24.
+- JAX JIT on the sum of squares is only 1.1x slower: this reduction reads 80 MB once, its speed is set
+  by the memory bandwidth, which is close on both machines (as in the C++ benchmark).
+- On the sine, Numba is slower than NumPy on the laptop (2.2 s against 1.65 s) while both are equal
+  on the i7.
 
 ## Conclusions
 

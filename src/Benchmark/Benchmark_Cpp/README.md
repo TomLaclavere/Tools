@@ -36,7 +36,7 @@ include/hadamard.hpp        signatures of all versions
 src/hadamard_<backend>.*    implementations
 bench/bench_hadamard.cpp    Google Benchmark harness: data, timing, bandwidth, result check
 CMakeLists.txt              one executable per configuration
-run_benchmarks.sh           runs all executables of a build directory -> results/<machine>/<exe>.json
+run_benchmarks.sh           runs the executables of a build directory (all, or those named) -> results/<machine>/<exe>.json
 run_core_budget.sh          runs OpenMP, TBB and StarPU on the same core sets -> results/<machine>/<exe>_<label>.json
 bench_numpy.py              NumPy reference, called by run_benchmarks.sh -> results/<machine>/numpy.json
 plot_results.py             results/<machine>/*.json -> CSV and figure per machine, comparison figure
@@ -144,13 +144,35 @@ cmake -B build-cuda -DHADAMARD_ENABLE_CUDA=ON -DCMAKE_CUDA_HOST_COMPILER=g++-13
 
 ### SYCL (Intel oneAPI)
 
-Install the oneAPI DPC++/C++ compiler (`icpx`) from Intel's repository:
-<https://www.intel.com/content/www/us/en/developer/tools/oneapi/dpc-compiler-download.html>
-(package `intel-oneapi-compiler-dpcpp-cpp`). It can target Intel CPUs and GPUs, including
-integrated ones. Before configuring, load its environment in the terminal:
+Install the oneAPI DPC++/C++ compiler (`icpx`) from Intel's repository
+(<https://www.intel.com/content/www/us/en/developer/tools/oneapi/dpc-compiler-download.html>).
+It is not in the Ubuntu / Debian repositories: add Intel's repository first.
+
+```bash
+# Intel's signing key and the oneAPI repository
+wget -O- https://apt.repos.intel.com/intel-gpg-keys/GPG-PUB-KEY-INTEL-SW-PRODUCTS.PUB \
+  | gpg --dearmor | sudo tee /usr/share/keyrings/oneapi-archive-keyring.gpg > /dev/null
+echo "deb [signed-by=/usr/share/keyrings/oneapi-archive-keyring.gpg] https://apt.repos.intel.com/oneapi all main" \
+  | sudo tee /etc/apt/sources.list.d/oneAPI.list
+sudo apt update
+sudo apt install intel-oneapi-compiler-dpcpp-cpp
+```
+
+Before configuring or running, load its environment in the terminal (in every new terminal), then
+list the devices SYCL can use:
 
 ```bash
 source /opt/intel/oneapi/setvars.sh
+icpx --version
+sycl-ls             # e.g. [opencl:cpu] ... for the CPU
+```
+
+It can target Intel CPUs and GPUs, including integrated ones (e.g. the Arc GPU of Core Ultra
+processors). For an Intel GPU, also install the GPU compute runtime (Ubuntu packages), after which
+`sycl-ls` lists a `level_zero:gpu` device:
+
+```bash
+sudo apt install intel-opencl-icd libze1 libze-intel-gpu1
 ```
 
 ### Python (for plot_results.py)
@@ -233,10 +255,12 @@ STARPU_NCPU=14 STARPU_NCUDA=1 $exe $opts --benchmark_out=$out/bench_starpu_cuda_
 # results go to results/<machine>/, <machine> being the CPU model (./machine_name.sh) unless
 # MACHINE is set (e.g. MACHINE=my-workstation, to tell apart two machines with the same CPU)
 export REF_CPU=0 STARPU_NCPU=15
-./run_benchmarks.sh build --benchmark_repetitions=5          # one build directory at a time
-./run_benchmarks.sh build-starpu --benchmark_repetitions=5
-./run_benchmarks.sh build-cuda --benchmark_repetitions=5
-./run_benchmarks.sh build-sycl --benchmark_repetitions=5
+./run_benchmarks.sh build --benchmark_repetitions=5          # all executables of build: bench_O*, OpenMP, TBB
+# other build directories: only their backend (they also contain bench_O*, built with their compiler)
+./run_benchmarks.sh build-starpu bench_starpu --benchmark_repetitions=5
+./run_benchmarks.sh build-cuda bench_cuda --benchmark_repetitions=5
+source /opt/intel/oneapi/setvars.sh                           # SYCL runtime
+./run_benchmarks.sh build-sycl bench_sycl --benchmark_repetitions=5
 python plot_results.py      # results/<machine>/hadamard_summary.csv and hadamard_benchmark.html/.png
 ```
 
@@ -247,6 +271,9 @@ python plot_results.py      # results/<machine>/hadamard_summary.csv and hadamar
 - `run_benchmarks.sh` also times NumPy (`np.multiply(a, b, out=c)`, [`bench_numpy.py`](bench_numpy.py))
   pinned on `REF_CPU` as another reference, when the build directory contains the `bench_O*`
   executables. It uses `$PYTHON` (default `python3`), which needs NumPy.
+- Google Benchmark records the host name in the JSON files: `run_benchmarks.sh` and
+  `run_core_budget.sh` remove it, so that the results can be published. After running an executable
+  by hand (StarPU CPU + GPU, SYCL device), remove it with `sed -i '/^ *"host_name": /d' results/*/*.json`.
 - `plot_results.py` names each series after its JSON file and takes the median of the repetitions.
   The figure has one row per family (compiler on 1 core, CPU parallel, offload runtimes), with the
   `-O3 -march=native` reference dashed in each row. Dotted vertical lines mark the size where the
@@ -289,7 +316,8 @@ exe=build-sycl/bench_sycl
 opts="--benchmark_repetitions=5 --benchmark_out_format=json"
 out=results/$(./machine_name.sh)
 ONEAPI_DEVICE_SELECTOR=opencl:cpu $exe $opts --benchmark_out=$out/bench_sycl_cpu.json
-ONEAPI_DEVICE_SELECTOR=cuda:gpu   $exe $opts --benchmark_out=$out/bench_sycl_gpu.json  # needs the Codeplay plugin
+ONEAPI_DEVICE_SELECTOR=level_zero:gpu $exe $opts --benchmark_out=$out/bench_sycl_gpu.json  # Intel GPU (e.g. integrated)
+ONEAPI_DEVICE_SELECTOR=cuda:gpu   $exe $opts --benchmark_out=$out/bench_sycl_gpu.json  # NVIDIA GPU, needs the Codeplay plugin
 ```
 
 There is no "SYCL on CPU + GPU" mode: a queue is bound to one device, splitting the work between two
@@ -363,6 +391,83 @@ All results were checked against `std::transform`: no implementation gave a wron
   NumPy 56 GB/s (hence NumPy "2.4x faster than C" at this size only). On a laptop with a smaller L3,
   neither the alignment of the arrays nor huge pages changed the speed. A guess is that the arrays
   barely fit in the L3 and evict each other; the factor 2 between sizes should show where it starts.
+
+### Second machine: Intel Core Ultra 5 325 (laptop)
+
+Machine: Intel Core Ultra 5 325 (4 P-cores + 4 low-power E-cores, 8 threads; L2 3 MB per P-core,
+L3 12 MB shared by the P-cores), 32 GB RAM, no NVIDIA GPU. GCC 15.2, oneTBB 2022.3, StarPU 1.4.10,
+oneAPI `icpx` 2026.2, NumPy 2.4. December 15, 2026, with the [main procedure](#main-procedure) (no
+CUDA on this machine) and the [SYCL device](#sub-procedure-sycl-device) sub-procedure: SYCL on the CPU
+(OpenCL) and on the integrated Intel GPU (Level Zero, which shares the main memory with the CPU).
+
+Files: [`results/Intel_Core_Ultra_5_325/`](results/Intel_Core_Ultra_5_325/). How it was run:
+
+```bash
+REF_CPU=0 STARPU_NCPU=7 ./run_benchmarks.sh build --benchmark_repetitions=5
+source /opt/intel/oneapi/setvars.sh
+./run_benchmarks.sh build-sycl bench_sycl --benchmark_repetitions=5    # default device: the CPU, before
+                                                                      # the GPU runtime was installed;
+                                                                      # then renamed bench_sycl_cpu.json
+ONEAPI_DEVICE_SELECTOR=level_zero:gpu build-sycl/bench_sycl --benchmark_repetitions=5 \
+    --benchmark_out_format=json --benchmark_out=results/$(./machine_name.sh)/bench_sycl_gpu.json
+```
+
+![](results/Intel_Core_Ultra_5_325/hadamard_benchmark.png)
+
+Time per product (microseconds); bandwidth = 24 bytes per element / time:
+
+| n (size of one array) | 2^10 (8 KB) | 2^14 (128 KB) | 2^18 (2 MB) | 2^20 (8 MB) | 2^22 (32 MB) | 2^26 (512 MB) | Bandwidth at 2^26 |
+|---|---|---|---|---|---|---|---|
+| sequential `-O0` | 1.89 | 18.1 | 330 | 1390 | 5360 | 122000 | 13 GB/s |
+| sequential `-O2` | 0.14 | 4.66 | 153 | 657 | 2860 | 53500 | 30 GB/s |
+| sequential `-O3` | 0.14 | 3.90 | 154 | 662 | 2870 | 53500 | 30 GB/s |
+| sequential `-O3 -march=native` | 0.13 | 4.29 | 155 | 755 | 3540 | 61900 | 26 GB/s |
+| OpenMP | 20.5 | 20.9 | 52.7 | 502 | 1720 | 25800 | 62 GB/s |
+| TBB | 8.2 | 12.0 | 42.5 | 261 | 1320 | 22500 | 71 GB/s |
+| StarPU (7 workers) | 250 | 157 | 183 | 486 | 1700 | 26000 | 62 GB/s |
+| SYCL on the CPU, with transfers | 168 | 237 | 1540 | 4700 | 17100 | 183000 | 9 GB/s |
+| SYCL on the CPU, resident | 48.8 | 53.0 | 66.2 | 221 | 1270 | 22600 | 71 GB/s |
+| SYCL on the integrated GPU, with transfers | 69.6 | 133 | 678 | 2690 | 10300 | 548000 | 3 GB/s |
+| SYCL on the integrated GPU, resident | 12.6 | 18.4 | 99 | 308 | 1180 | 19100 | 84 GB/s |
+| NumPy `np.multiply(out=c)` | 0.28 | 3.06 | 145 | 706 | 3380 | 64900 | 25 GB/s |
+
+All results were checked against `std::transform`: no implementation gave a wrong result.
+
+What differs from the i7-13700F:
+
+- One core in main memory gives about the same bandwidth (30 GB/s against 34 GB/s): one core cannot
+  saturate the memory on either machine.
+- All cores in main memory give about the same bandwidth too (62 to 71 GB/s against 69 to 73 GB/s),
+  with 8 threads instead of 24: at that size the memory is the limit, not the number of cores.
+- In the caches the i7 goes twice as high (best: 289 GB/s with TBB against 148 GB/s here): more cores,
+  hence more L1 and L2 in total.
+- The parallel overheads are larger here (TBB ~8 us, OpenMP ~20 us, StarPU 150 to 250 us), so the
+  parallel versions beat the sequential one from about the same sizes: TBB from 2^16, OpenMP from
+  2^17, StarPU from 2^19.
+- `-march=native` is slower than plain `-O3` in main memory here (26 against 30 GB/s), which the i7
+  does not show. Not investigated.
+- SYCL on the CPU: the resident version behaves like another CPU parallel backend, with a larger
+  overhead (~50 us per call against ~8 us for TBB): it beats the sequential version from 2^18 and
+  reaches the same bandwidths as TBB (119 GB/s in the caches, 71 GB/s in main memory). The version
+  with transfers allocates "device" memory and copies the arrays at each call, even though the device
+  is the CPU itself: 9 GB/s at best, slower than one core at every size.
+- SYCL on the integrated GPU: resident, it is the fastest version in main memory (84 GB/s against
+  71 GB/s for TBB, from 2^22), with a small overhead (~13 us per call); it beats the sequential version
+  from 2^18. The GPU reads the same memory as the CPU; probably its many threads keep more memory requests
+  in flight. With transfers, the copies stay in the same memory yet cost more than the kernel: 11 GB/s
+  at best (2^25), and only 3 GB/s at 2^26 (0.49 to 0.64 s per call against 73 ms at 2^25, while the
+  resident version stays normal at this size). Not explained: the allocation and copies of
+  3 x 512 MB at each call.
+- No dip at the L3 limit: with a factor 2 between sizes, the `-O2` / `-O3` bandwidth goes down
+  smoothly from 40 GB/s (2^19, the 3 arrays fill the 12 MB of L3) to 30 GB/s (main memory). The dip
+  of the i7 at 2^20 is to be checked with its rerun.
+
+### Comparison of the two machines
+
+`plot_results.py` draws the series measured on both machines (solid: laptop, dashed: i7). The i7
+series still come from the previous procedure (sizes with a factor 4, StarPU with 15 workers).
+
+![](results/hadamard_comparison.png)
 
 ## Formatting
 

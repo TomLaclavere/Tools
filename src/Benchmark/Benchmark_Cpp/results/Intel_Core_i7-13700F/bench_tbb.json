@@ -1,7 +1,6 @@
 {
   "context": {
     "date": "2026-12-14T17:30:44+01:00",
-    "host_name": "arch-pc",
     "executable": "build/bench_tbb",
     "num_cpus": 24,
     "mhz_per_cpu": 5100,

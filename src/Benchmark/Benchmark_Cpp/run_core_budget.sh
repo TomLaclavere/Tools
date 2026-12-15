@@ -9,6 +9,7 @@
 #   - OpenMP and TBB start one thread per CPU of the set (they follow the CPU mask).
 #   - StarPU gets one worker per CPU of the set minus one: the remaining CPU is for
 #     the main thread, which submits the tasks (with a single CPU, 1 worker shares it).
+# The host name that Google Benchmark records is removed from the JSON files.
 #
 # Usage: [MACHINE=name] ./run_core_budget.sh "build build-starpu" label=cpulist [...] [-- extra Google Benchmark options]
 # Example for an i7-13700F (CPUs 0-15: 8 P-cores x 2 threads, CPUs 16-23: 8 E-cores):
@@ -44,6 +45,7 @@ for set in "${sets[@]}"; do
             echo "===== $backend on CPUs $cpus ($ncpus CPUs) -> $out"
             STARPU_NCPU=$((ncpus > 1 ? ncpus - 1 : 1)) taskset -c "$cpus" "$exe" \
                 --benchmark_out="$out" --benchmark_out_format=json "$@"
+            sed -i '/^ *"host_name": /d' "$out"
         done
     done
 done
