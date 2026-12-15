@@ -7,6 +7,8 @@ Comparison of execution time for the same computation written with:
 - Numba (`@njit`)
 - JAX on CPU and GPU, with and without `jax.jit`
 
+How each framework works and how they compare: [Docs/frameworks.md](Docs/frameworks.md).
+
 | Benchmark | Notebook(s) | Results |
 |---|---|---|
 | Sum of squares | `sum_of_squares/benchmark_sum_of_squares*.ipynb` | ![](sum_of_squares/sum_of_squares_benchmark_cpu_only.png) |

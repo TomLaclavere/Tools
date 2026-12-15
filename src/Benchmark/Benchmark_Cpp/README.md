@@ -7,14 +7,27 @@ compiler optimisation levels and parallel backends:
 |---|---|---|
 | `bench_O0`, `bench_O2`, `bench_O3` | sequential | `-O0`, `-O2`, `-O3` |
 | `bench_O3_native` | sequential | `-O3 -march=native` (SIMD instructions of this CPU) |
-| `bench_openmp` | sequential + OpenMP | `-O3 -march=native -fopenmp` |
-| `bench_tbb` | sequential + TBB | `-O3 -march=native`, oneTBB |
-| `bench_sycl` | sequential + SYCL | `-O3 -fsycl` (SYCL compiler, e.g. `icpx`) |
-| `bench_starpu` | sequential + StarPU | `-O3 -march=native`, StarPU 1.4 |
-| `bench_cuda` | sequential + CUDA | `-O3 -march=native`, `nvcc` |
+| `bench_openmp` | OpenMP | `-O3 -march=native -fopenmp` |
+| `bench_tbb` | TBB | `-O3 -march=native`, oneTBB |
+| `bench_sycl` | SYCL: `sycl` (with transfers) and `sycl_resident` | `-O3 -fsycl` (SYCL compiler, e.g. `icpx`) |
+| `bench_starpu` | StarPU | `-O3 -march=native`, StarPU 1.4 |
+| `bench_cuda` | CUDA: `cuda` (with transfers) and `cuda_resident` | `-O3 -march=native`, `nvcc` |
+| `bench_starpu_cuda` | StarPU on CPU and GPU | as `bench_starpu`, plus a CUDA implementation of the codelet |
 
-Every executable also runs the sequential version, as a reference for its configuration.
-Sizes go from 2^10 to 2^26 elements (8 KB to 512 MB per array): from L1 cache to main memory.
+How each framework works and how they compare: [Docs/frameworks.md](Docs/frameworks.md).
+
+The sequential executables (`bench_O*`) are the single sequential reference: the other executables
+only measure their backend. Sizes go from 2^10 to 2^26 elements (8 KB to 512 MB per array), with a
+factor 2 between sizes: from L1 cache to main memory.
+
+The GPU versions are measured in two ways:
+
+- **with transfers** (`cuda`, `sycl`): each call receives host arrays, allocates device memory, copies
+  `a` and `b` to the device, runs the kernel and copies `c` back. It measures the cost of one offloaded
+  call, dominated by the PCIe bus.
+- **resident** (`cuda_resident`, `sycl_resident`): the arrays are copied to the device once, outside the
+  timing; only the kernel is timed (and waited for). It measures the GPU itself, as when data stays on
+  the device across many operations.
 
 ## Layout
 
@@ -24,6 +37,7 @@ src/hadamard_<backend>.*    implementations
 bench/bench_hadamard.cpp    Google Benchmark harness: data, timing, bandwidth, result check
 CMakeLists.txt              one executable per configuration
 run_benchmarks.sh           runs all executables of a build directory -> results/<exe>.json
+run_core_budget.sh          runs OpenMP, TBB and StarPU on the same core sets -> results/<exe>_<label>.json
 plot_results.py             results/*.json + NumPy reference -> CSV and figure
 ```
 
@@ -168,23 +182,105 @@ cmake -B build-cuda -DHADAMARD_ENABLE_CUDA=ON
 cmake --build build-cuda -j $(nproc) 
 ```
 
-## Run and plot
+### StarPU on CPU + GPU (`bench_starpu_cuda`)
+
+The same StarPU code, with a second implementation of the codelet
+([`src/hadamard_starpu_cuda.cu`](src/hadamard_starpu_cuda.cu)): each chunk can run on a CPU core or on
+the GPU, StarPU copies the chunks to the GPU and back by itself. A performance model lets the `dmda`
+scheduler predict where each task finishes first.
+
+StarPU must be built with CUDA. In the Arch Linux build above, replace `--disable-cuda` by
+`--enable-cuda --with-cuda-dir=/opt/cuda`, then check that a CUDA worker is listed:
 
 ```bash
-./run_benchmarks.sh build                    # one build directory at a time
-./run_benchmarks.sh build-cuda
-./run_benchmarks.sh build --benchmark_repetitions=5   # any Google Benchmark option
-python plot_results.py                       # results/hadamard_summary.csv, hadamard_benchmark.html/.png
+starpu_machine_display          # must show "CUDA 0 (...)"
+cmake -B build-starpu-cuda -DHADAMARD_ENABLE_STARPU=ON -DHADAMARD_ENABLE_CUDA=ON -DHADAMARD_ENABLE_STARPU_CUDA=ON
+cmake --build build-starpu-cuda -j $(nproc)
 ```
 
-`plot_results.py` also times NumPy (`np.multiply(a, b, out=c)`) on the same sizes as a reference.
-With repetitions, the median of the repetitions is used.
+Run it with three settings, each into its own file (`plot_results.py` names the series after the file).
+Each GPU worker uses one CPU core to drive the GPU: with 16 cores, 14 CPU workers + 1 GPU worker
+leave one core for the main thread.
+
+```bash
+export HWLOC_COMPONENTS=-gl STARPU_SCHED=dmda
+exe=build-starpu-cuda/bench_starpu_cuda
+opts="--benchmark_repetitions=5 --benchmark_out_format=json"
+
+# 1. calibration: the first runs measure each task size on CPU and GPU (stored in ~/.starpu)
+STARPU_NCPU=14 STARPU_NCUDA=1 STARPU_CALIBRATE=1 $exe
+
+# 2. measurements
+STARPU_NCPU=15 STARPU_NCUDA=0 $exe $opts --benchmark_out=results/bench_starpu_cuda_cpu.json
+STARPU_NCPU=0  STARPU_NCUDA=1 $exe $opts --benchmark_out=results/bench_starpu_cuda_gpu.json
+STARPU_NCPU=14 STARPU_NCUDA=1 $exe $opts --benchmark_out=results/bench_starpu_cuda_both.json
+```
+
+
+## Run and plot
+
+### Main procedure
+
+```bash
+# REF_CPU: core for the sequential reference (bench_O*), a P-core on a hybrid CPU (default 0)
+# STARPU_NCPU: number of cores minus one (the main thread, which submits the tasks, needs a core)
+export REF_CPU=0 STARPU_NCPU=15
+./run_benchmarks.sh build --benchmark_repetitions=5          # one build directory at a time
+./run_benchmarks.sh build-starpu --benchmark_repetitions=5
+./run_benchmarks.sh build-cuda --benchmark_repetitions=5
+./run_benchmarks.sh build-sycl --benchmark_repetitions=5
+python plot_results.py      # results/hadamard_summary.csv, hadamard_benchmark.html/.png
+```
+
+- `bench_O*` (the sequential reference) run pinned on `REF_CPU`: unpinned, the scheduler may put them
+  on an E-core, 30 to 50% slower.
+- The other executables use every core of the machine, with each framework's default thread count
+  (OpenMP and TBB: one thread per hardware thread, hyper-threads included).
+- `plot_results.py` names each series after its JSON file, takes the median of the repetitions, and
+  times NumPy (`np.multiply(a, b, out=c)`) pinned on `REF_CPU` as another reference.
+
+### Sub-procedure: same cores for every CPU backend
+
+In the main procedure, OpenMP and TBB use 24 threads while StarPU uses 15 workers: they do not have
+the same resources. `run_core_budget.sh` runs OpenMP, TBB and StarPU on the same core sets, given as
+`label=cpulist` (find the numbering of your CPU with `lscpu --extended`):
+
+```bash
+# i7-13700F: CPUs 0-15 are the 8 P-cores (2 hyper-threads each), CPUs 16-23 the 8 E-cores
+./run_core_budget.sh "build build-starpu" \
+    p1=0 p8=0,2,4,6,8,10,12,14 p8e8=0,2,4,6,8,10,12,14,16-23 \
+    -- --benchmark_repetitions=5
+```
+
+Results go to `results/bench_<backend>_<label>.json`. OpenMP and TBB start one thread per CPU of
+the set; StarPU gets one worker per CPU minus one, the remaining CPU being for the main thread.
+
+### Sub-procedure: SYCL device
+
+A SYCL queue runs on one device, chosen at run time. The name of the device used is recorded in the
+JSON output (`"sycl_device"` in `context`). Choose it with `ONEAPI_DEVICE_SELECTOR`
+(`sycl-ls` lists the available devices), one output file per device:
+
+```bash
+exe=build-sycl/bench_sycl
+opts="--benchmark_repetitions=5 --benchmark_out_format=json"
+ONEAPI_DEVICE_SELECTOR=opencl:cpu $exe $opts --benchmark_out=results/bench_sycl_cpu.json
+ONEAPI_DEVICE_SELECTOR=cuda:gpu   $exe $opts --benchmark_out=results/bench_sycl_gpu.json  # needs the Codeplay plugin
+```
+
+There is no "SYCL on CPU + GPU" mode: a queue is bound to one device, splitting the work between two
+queues would have to be written by hand. Running one computation on CPU and GPU together is what
+StarPU does (`bench_starpu_cuda`, see above).
 
 ## Results
 
 Machine: Intel Core i7-13700F (8 P-cores + 8 E-cores, 24 threads; L2 2 MB per P-core, L3 30 MB),
 31 GB RAM, NVIDIA GeForce RTX 4070 Ti (PCIe). GCC 16.2, CUDA 13.5, oneAPI `icpx` 2026.0, oneTBB 2023.2,
 StarPU 1.4.12, NumPy 2.4. December 2026.
+
+These results were measured with the previous procedure (December 14): sizes with a factor 4,
+a sequential reference inside every executable, GPU versions with transfers only, SYCL device not
+recorded. Rerun with the [main procedure](#main-procedure) and the sub-procedures to update them.
 
 How it was run (5 repetitions, median):
 
@@ -229,16 +325,19 @@ All results were checked against `std::transform`: no implementation gave a wron
   (task submission, data registration and partitioning). TBB beats the sequential version from
   2^16 elements, OpenMP from 2^18, StarPU from 2^20 (equal at 2^18). Below, stay sequential.
 - StarPU workers busy-wait on 15 cores during the whole run: in the same executable, the
-  sequential version is 3x slower (`bench_starpu/sequential` in the plot). Compare it with the other
-  executables, not with its own sequential reference.
+  sequential version is 3x slower (`bench_starpu/sequential` in the plot). This is why the parallel
+  executables no longer measure the sequential version.
 - CUDA is slower than one CPU core at every size: each call allocates GPU memory and copies 3 arrays over
   PCIe, which gives ~14 GB/s, below one CPU core. A GPU only pays off when the data stays on the GPU
   between calls, or when the computation per byte is much larger than one multiplication.
 - SYCL runs on the CPU here (the i7-13700F has no integrated GPU, and no SYCL plugin for NVIDIA GPUs is
   installed): `malloc_device` + copies + kernel launch cost ~77 us per call and it stays below the
   sequential version. To run it on the RTX 4070 Ti, install Codeplay's "oneAPI for NVIDIA GPUs" plugin.
-- NumPy is as fast as C in main memory, and 2.4x faster than the best sequential C at 2^20 (in L3). Probably because NumPy
-  asks for huge pages for large arrays (fewer TLB misses); not verified.
+- Unexplained at 2^20 (24 MB for the 3 arrays, close to the 30 MB of L3): the `-O2` / `-O3` loop reaches
+  only 14 GB/s, less than in main memory (34 GB/s at 2^22), while `-march=native` reaches 25 GB/s and
+  NumPy 56 GB/s (hence NumPy "2.4x faster than C" at this size only). On a laptop with a smaller L3,
+  neither the alignment of the arrays nor huge pages changed the speed. A guess is that the arrays
+  barely fit in the L3 and evict each other; the factor 2 between sizes should show where it starts.
 
 ## Formatting
 
@@ -251,7 +350,11 @@ automatically at each commit by pre-commit (`pre-commit install` once), or by ha
 - The Hadamard product does 1 multiplication per 24 bytes moved: it is limited by memory bandwidth,
   not by computation. Expect speed-ups from SIMD / threads mostly while the arrays fit in cache;
   the bandwidth plot shows it.
-- GPU versions receive host pointers: as written, the timing includes host <-> device transfers.
+- Bandwidth is counted as 24 bytes per element (`a` and `b` read, `c` written). On a CPU, writing `c`
+  first reads its cache line ("write-allocate"), so about 32 bytes per element actually move: the
+  real bandwidth is ~1.33x the reported one. The convention is the same for every version.
+- GPU versions with transfers include allocations and host <-> device copies; the resident versions
+  only time the kernel (see the top of this file).
 - Timings are wall-clock (`UseRealTime`), so multi-threaded and GPU versions are measured correctly.
 - For stable results: close other programs, plug in the laptop, and use `--benchmark_repetitions`.
   Google Benchmark warns about CPU frequency scaling and ASLR, which add noise.

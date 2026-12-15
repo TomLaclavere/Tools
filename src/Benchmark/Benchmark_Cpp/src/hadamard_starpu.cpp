@@ -18,10 +18,20 @@ static void hadamard_cpu(void* buffers[], void* cl_arg)
 
 static starpu_codelet hadamard_cl;
 
+#ifdef HADAMARD_STARPU_WITH_CUDA
+// GPU implementation of the same codelet, in hadamard_starpu_cuda.cu
+void hadamard_cuda(void* buffers[], void* cl_arg);
+
+// Execution times measured by StarPU (saved in ~/.starpu), used by the dmda scheduler
+// to predict on which unit (CPU core or GPU) each task finishes first
+static starpu_perfmodel hadamard_model;
+#endif
+
 void hadamard_starpu(const double* a, const double* b, double* c, std::size_t n)
 {
 
     starpu_data_handle_t ha, hb, hc;
+
     // Register
     starpu_vector_data_register(&ha, STARPU_MAIN_RAM, reinterpret_cast<uintptr_t>(const_cast<double*>(a)), n,
                                 sizeof(double));
@@ -29,7 +39,7 @@ void hadamard_starpu(const double* a, const double* b, double* c, std::size_t n)
                                 sizeof(double));
     starpu_vector_data_register(&hc, STARPU_MAIN_RAM, reinterpret_cast<uintptr_t>(c), n, sizeof(double));
 
-    // Partition: one chunk per worker (follows STARPU_NCPU)
+    // Partition: one chunk per worker
     const unsigned     nb_chunks = starpu_worker_get_count();
     starpu_data_filter f {};
     f.filter_func = starpu_vector_filter_block;
@@ -63,6 +73,13 @@ void hadamard_starpu_init()
     hadamard_cl.modes[0]     = STARPU_R;
     hadamard_cl.modes[1]     = STARPU_R;
     hadamard_cl.modes[2]     = STARPU_W;
+#ifdef HADAMARD_STARPU_WITH_CUDA
+    hadamard_cl.cuda_funcs[0] = hadamard_cuda;
+    hadamard_cl.cuda_flags[0] = STARPU_CUDA_ASYNC;
+    hadamard_model.type       = STARPU_HISTORY_BASED;
+    hadamard_model.symbol     = "hadamard";
+    hadamard_cl.model         = &hadamard_model;
+#endif
 
     auto ret = starpu_init(nullptr);
     STARPU_CHECK_RETURN_VALUE(ret, "starpu_init");

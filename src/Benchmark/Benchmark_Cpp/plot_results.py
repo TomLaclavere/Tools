@@ -10,6 +10,7 @@ Usage: python plot_results.py
 
 import csv
 import json
+import os
 import time
 from collections import defaultdict
 from pathlib import Path
@@ -30,7 +31,9 @@ def load_results():
     times = defaultdict(lambda: defaultdict(list))
     for path in sorted(RESULTS.glob("bench_*.json")):
         data = json.loads(path.read_text())
-        config = data["context"].get("config", path.stem)
+        # File name, not the executable name: one executable can be run with several
+        # settings (e.g. bench_starpu_cuda with STARPU_NCUDA=0 or 1) into different files
+        config = path.stem
         for bench in data["benchmarks"]:
             if bench.get("run_type") == "aggregate":
                 continue  # recomputed below from the individual repetitions
@@ -47,7 +50,12 @@ def load_results():
 
 
 def time_numpy(n, n_repeat=5):
-    """Median time of np.multiply(a, b, out=c) for arrays of n doubles."""
+    """Median time of np.multiply(a, b, out=c) for arrays of n doubles.
+
+    Pinned on REF_CPU (default 0), like the sequential C++ reference in run_benchmarks.sh.
+    """
+    if hasattr(os, "sched_setaffinity"):  # Linux only
+        os.sched_setaffinity(0, {int(os.environ.get("REF_CPU", "0"))})
     rng = np.random.default_rng(42)
     a, b = rng.uniform(-1, 1, n), rng.uniform(-1, 1, n)
     c = np.empty(n)

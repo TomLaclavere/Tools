@@ -1,7 +1,8 @@
 // Benchmark harness for the Hadamard product c = a * b (element-wise).
 //
-// Each executable registers the sequential version, plus the backend it was
-// built for (see CMakeLists.txt). For every size n:
+// The executables without a backend (bench_O0 ... bench_O3_native) measure the
+// sequential version: it is the single sequential reference. The other executables
+// only measure their backend (see CMakeLists.txt). For every size n:
 //   - a and b are filled with random numbers (fixed seed), c is allocated;
 //   - the kernel is timed by Google Benchmark (wall-clock time, so that
 //     multi-threaded and GPU versions are measured correctly);
@@ -16,45 +17,92 @@
 #include <random>
 #include <vector>
 
+#if defined(HADAMARD_WITH_OPENMP) || defined(HADAMARD_WITH_TBB) || defined(HADAMARD_WITH_SYCL) || \
+    defined(HADAMARD_WITH_CUDA) || defined(HADAMARD_WITH_STARPU)
+#define HADAMARD_HAS_BACKEND
+#endif
+
 namespace {
 
 using Kernel = void (*)(const double*, const double*, double*, std::size_t);
 
-void BM_Hadamard(benchmark::State& state, Kernel kernel)
+// Device-resident version: see hadamard.hpp
+struct Resident
 {
-    const auto n = static_cast<std::size_t>(state.range(0));
+    void (*setup)(const double*, const double*, std::size_t);
+    void (*run)(std::size_t);
+    void (*download)(double*, std::size_t);
+    void (*teardown)();
+};
 
-    std::vector<double>                    a(n), b(n), c(n, 0.0);
-    std::mt19937_64                        rng(42);
+struct Data
+{
+    std::vector<double> a, b, c;
+};
+
+Data make_data(std::size_t n)
+{
+    Data            d { std::vector<double>(n), std::vector<double>(n), std::vector<double>(n, 0.0) };
+    std::mt19937_64 rng(42);
     std::uniform_real_distribution<double> dist(-1.0, 1.0);
-    std::generate(a.begin(), a.end(), [&] { return dist(rng); });
-    std::generate(b.begin(), b.end(), [&] { return dist(rng); });
+    std::generate(d.a.begin(), d.a.end(), [&] { return dist(rng); });
+    std::generate(d.b.begin(), d.b.end(), [&] { return dist(rng); });
+    return d;
+}
 
-    for (auto _ : state)
-    {
-        kernel(a.data(), b.data(), c.data(), n);
-        benchmark::DoNotOptimize(c.data());
-        benchmark::ClobberMemory();
-    }
-
-    // Reported as items/s and bytes/s: 2 arrays read and 1 written per element
+// Counters (items/s and bytes/s: 2 arrays read and 1 written per element) and result check
+void finish(benchmark::State& state, const Data& d, std::size_t n)
+{
     const auto iterations = static_cast<int64_t>(state.iterations());
     state.SetItemsProcessed(iterations * static_cast<int64_t>(n));
     state.SetBytesProcessed(iterations * static_cast<int64_t>(3 * n * sizeof(double)));
 
     std::vector<double> expected(n);
-    std::transform(a.begin(), a.end(), b.begin(), expected.begin(), std::multiplies<>());
-    if (c != expected)
+    std::transform(d.a.begin(), d.a.end(), d.b.begin(), expected.begin(), std::multiplies<>());
+    if (d.c != expected)
     {
         state.SkipWithError("wrong result: c != a * b");
     }
 }
 
-void register_kernel(const char* name, Kernel kernel)
+void BM_Hadamard(benchmark::State& state, Kernel kernel)
 {
-    // Sizes 2^10 to 2^26 (8 KB to 512 MB per array), from L1 cache to main memory
-    benchmark::RegisterBenchmark(name, BM_Hadamard, kernel)
-        ->RangeMultiplier(4)
+    const auto n = static_cast<std::size_t>(state.range(0));
+    Data       d = make_data(n);
+
+    for (auto _ : state)
+    {
+        kernel(d.a.data(), d.b.data(), d.c.data(), n);
+        benchmark::DoNotOptimize(d.c.data());
+        benchmark::ClobberMemory();
+    }
+    finish(state, d, n);
+}
+
+#if defined(HADAMARD_WITH_SYCL) || defined(HADAMARD_WITH_CUDA)
+void BM_HadamardResident(benchmark::State& state, Resident r)
+{
+    const auto n = static_cast<std::size_t>(state.range(0));
+    Data       d = make_data(n);
+
+    r.setup(d.a.data(), d.b.data(), n);
+    for (auto _ : state)
+    {
+        r.run(n); // returns once the kernel has finished
+    }
+    r.download(d.c.data(), n);
+    r.teardown();
+    finish(state, d, n);
+}
+#endif
+
+template <typename Function, typename Arg>
+void register_bench(const char* name, Function function, Arg arg)
+{
+    // Sizes 2^10 to 2^26 (8 KB to 512 MB per array), from L1 cache to main memory.
+    // Factor 2 between sizes, to see the transitions between cache levels.
+    benchmark::RegisterBenchmark(name, function, arg)
+        ->RangeMultiplier(2)
         ->Range(1 << 10, 1 << 26)
         ->UseRealTime()
         ->Unit(benchmark::kMicrosecond);
@@ -64,22 +112,32 @@ void register_kernel(const char* name, Kernel kernel)
 
 int main(int argc, char** argv)
 {
-    register_kernel("sequential", hadamard_sequential);
+#ifndef HADAMARD_HAS_BACKEND
+    register_bench("sequential", BM_Hadamard, hadamard_sequential);
+#endif
 #ifdef HADAMARD_WITH_OPENMP
-    register_kernel("openmp", hadamard_openmp);
+    register_bench("openmp", BM_Hadamard, hadamard_openmp);
 #endif
 #ifdef HADAMARD_WITH_TBB
-    register_kernel("tbb", hadamard_tbb);
+    register_bench("tbb", BM_Hadamard, hadamard_tbb);
 #endif
 #ifdef HADAMARD_WITH_SYCL
-    register_kernel("sycl", hadamard_sycl);
+    // Creates the SYCL queue now (device selection), and records the device in the JSON output
+    benchmark::AddCustomContext("sycl_device", hadamard_sycl_device_name());
+    register_bench("sycl", BM_Hadamard, hadamard_sycl);
+    register_bench("sycl_resident", BM_HadamardResident,
+                   Resident { hadamard_sycl_resident_setup, hadamard_sycl_resident_run,
+                              hadamard_sycl_resident_download, hadamard_sycl_resident_teardown });
 #endif
 #ifdef HADAMARD_WITH_CUDA
-    register_kernel("cuda", hadamard_cuda);
+    register_bench("cuda", BM_Hadamard, hadamard_cuda);
+    register_bench("cuda_resident", BM_HadamardResident,
+                   Resident { hadamard_cuda_resident_setup, hadamard_cuda_resident_run,
+                              hadamard_cuda_resident_download, hadamard_cuda_resident_teardown });
 #endif
 #ifdef HADAMARD_WITH_STARPU
     hadamard_starpu_init();
-    register_kernel("starpu", hadamard_starpu);
+    register_bench("starpu", BM_Hadamard, hadamard_starpu);
 #endif
 
     // Name of the build configuration (e.g. bench_O3_native), saved in the JSON output

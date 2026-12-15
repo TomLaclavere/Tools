@@ -16,6 +16,7 @@ option(HADAMARD_ENABLE_TBB "Build the TBB version (needs oneTBB, e.g. libtbb-dev
 option(HADAMARD_ENABLE_SYCL "Build the SYCL version (needs a SYCL compiler, e.g. icpx)" OFF)
 option(HADAMARD_ENABLE_STARPU "Build the StarPU version (needs starpu-1.4)" OFF)
 option(HADAMARD_ENABLE_CUDA "Build the CUDA version (needs nvcc)" OFF)
+option(HADAMARD_ENABLE_STARPU_CUDA "Build the StarPU CPU + GPU version (needs STARPU and CUDA ON, StarPU built with CUDA)" OFF)
 
 # ---------------------------------------------------------------- Google Benchmark
 # Always downloaded and built from source, so that it is compiled in Release
@@ -117,4 +118,17 @@ if(HADAMARD_ENABLE_CUDA)
     SOURCES src/hadamard_cuda.cu
     OPTIONS -O3 -march=native
     DEFINITIONS HADAMARD_WITH_CUDA)
+endif()
+
+# ---------------------------------------------------------------- StarPU CPU + GPU
+# Same StarPU code, with a CUDA implementation added to the codelet
+if(HADAMARD_ENABLE_STARPU_CUDA)
+  if(NOT HADAMARD_ENABLE_STARPU OR NOT HADAMARD_ENABLE_CUDA)
+    message(FATAL_ERROR "HADAMARD_ENABLE_STARPU_CUDA needs -DHADAMARD_ENABLE_STARPU=ON -DHADAMARD_ENABLE_CUDA=ON")
+  endif()
+  add_hadamard_benchmark(bench_starpu_cuda
+    SOURCES src/hadamard_starpu.cpp src/hadamard_starpu_cuda.cu
+    OPTIONS -O3 -march=native
+    DEFINITIONS HADAMARD_WITH_STARPU HADAMARD_STARPU_WITH_CUDA)
+  target_link_libraries(bench_starpu_cuda PRIVATE PkgConfig::STARPU)
 endif()
