@@ -9,14 +9,15 @@ Comparison of execution time for the same computation written with:
 
 How each framework works and how they compare: [Docs/frameworks.md](Docs/frameworks.md).
 
-| Benchmark | Notebook(s) | Results |
+| Benchmark | Notebook | Results |
 |---|---|---|
-| Sum of squares | `sum_of_squares/benchmark_sum_of_squares*.ipynb` | ![](sum_of_squares/Intel_Core_i7-13700F/sum_of_squares_benchmark_cpu_only.png) |
-| Sine of an array | `sinus/benchmark_sinus*.ipynb` | ![](sinus/Intel_Core_i7-13700F/sinus_benchmark_CPU_only.png) |
-| Matrix multiplication | `matrix_multiplication/benchmark_matrix_multiplication*.ipynb` | ![](matrix_multiplication/Intel_Core_i7-13700F/matrix_product_benchmark_CPU_only.png) |
-| Linear regression (10^4 to 10^7 points) | `linear_regression/benchmark_reg_lin.ipynb` | ![](linear_regression/Intel_Core_i7-13700F/lin_reg_benchmark_10000000points.png) |
+| Sum of squares | `sum_of_squares/benchmark_sum_of_squares.ipynb` | ![](sum_of_squares/Intel_Core_i7-13700F/sum_of_squares.png) |
+| Sine of an array | `sinus/benchmark_sinus.ipynb` | ![](sinus/Intel_Core_i7-13700F/sinus.png) |
+| Matrix multiplication | `matrix_multiplication/benchmark_matrix_multiplication.ipynb` | ![](matrix_multiplication/Intel_Core_i7-13700F/matrix_multiplication.png) |
+| Linear regression (10^4 to 10^7 points) | `linear_regression/benchmark_reg_lin.ipynb` | ![](linear_regression/Intel_Core_i7-13700F/linear_regression_10000000.png) |
 
-`*_CPU_only.ipynb` notebooks run without a GPU; the others need a CUDA-enabled JAX.
+Every notebook runs with or without a GPU: the JAX GPU cases run only when JAX sees a GPU (CUDA-enabled
+JAX, see the [root README](../../../README.md)). The size is set in the `Parameters` cell at the top.
 Notebook outputs are not stored in git: results are saved as PNG, interactive HTML (open the `.html` files in a browser)
 and JSON (the times), in a folder named after the machine: `<benchmark>/<machine>/`. The machine name is `$MACHINE`,
 by default the CPU model, e.g. `Intel_Core_i7-13700F` (to choose it, set it before starting Jupyter:
@@ -27,8 +28,7 @@ All results below were regenerated on the same machine with the corrected notebo
 
 ### Comparing machines
 
-Run the notebooks on each machine (each gets its own folder; on a machine without a GPU, only the
-`*_CPU_only.ipynb` ones), gather the `<benchmark>/<machine>/` folders in one repository, then run
+Run the notebooks on each machine (each gets its own folder), gather the `<benchmark>/<machine>/` folders in one repository, then run
 `python compare_machines.py`. For each figure measured on two machines or more, it writes
 `<benchmark>/<figure>_comparison.html/.png`: the median times side by side, one color per machine.
 
@@ -45,7 +45,7 @@ Second machine (CPU-only notebooks): Intel Core Ultra 5 325 laptop (4 P-cores + 
 
 Median times of the repeated calls, float64 everywhere. Pure Python is timed once.
 
-CPU only (`*_CPU_only.ipynb`):
+CPU cases:
 
 | Benchmark | Python | NumPy | Numba | JAX | JAX JIT |
 |---|---|---|---|---|---|
@@ -53,7 +53,7 @@ CPU only (`*_CPU_only.ipynb`):
 | Sine, 10^8 elements | 8.0 s | 1.11 s | 1.15 s | 0.23 s | 0.23 s |
 | Matrix product, 1000 x 1000 | 52 s | 4.5 ms | 0.48 s | 3.8 ms | 3.8 ms |
 
-GPU (`benchmark_sum_of_squares.ipynb`, `benchmark_sinus.ipynb`, `benchmark_matrix_multiplication.ipynb`):
+GPU cases (measured with the former GPU-only notebooks: the sine with 10^7 elements):
 
 | Benchmark | NumPy | JAX CPU JIT | JAX GPU | JAX GPU JIT |
 |---|---|---|---|---|
@@ -61,7 +61,8 @@ GPU (`benchmark_sum_of_squares.ipynb`, `benchmark_sinus.ipynb`, `benchmark_matri
 | Sine, 10^7 elements | 110 ms | 24 ms | 0.84 ms | 1.0 ms |
 | Matrix product, 1000 x 1000 | 4.4 ms | 3.8 ms (CPU-only run) | 3.8 ms | 3.8 ms |
 
-Linear regression, gradient descent with 100 iterations (`benchmark_reg_lin.ipynb`, run with `N` = 10^4, 10^6, 10^7):
+Linear regression, gradient descent with 100 iterations (`benchmark_reg_lin.ipynb`, run with `N` = 10^4, 10^6, 10^7;
+JAX CPU JIT was added to the notebook after these runs):
 
 | Points | Python | NumPy | Numba | Numba parallel | JAX CPU | JAX GPU | JAX GPU JIT |
 |---|---|---|---|---|---|---|---|
@@ -73,24 +74,29 @@ CPU only on the second machine, Intel Core Ultra 5 325 (December 15, 2026):
 
 | Benchmark | Python | NumPy | Numba | JAX | JAX JIT |
 |---|---|---|---|---|---|
-| Sum of squares, 10^7 elements | 0.40 s | 11.3 ms | 5.5 ms | 14.0 ms | 0.99 ms |
-| Sine, 10^8 elements | 8.3 s | 1.65 s | 2.20 s | 0.84 s | 0.84 s |
-| Matrix product, 1000 x 1000 | 57 s | 17 ms | 0.78 s | 15 ms | 15 ms |
+| Sum of squares, 10^7 elements | 0.46 s | 11.4 ms | 6.6 ms | 17.3 ms | 0.99 ms |
+| Sine, 10^8 elements | 8.8 s | 1.78 s | 1.90 s | 0.77 s | 0.77 s |
+| Matrix product, 1000 x 1000 | 84 s | 15.7 ms | 0.97 s | 14.9 ms | 15.7 ms |
+
+Linear regression, 10^6 points: Python 11.3 s, NumPy 0.53 s, Numba 81 ms, Numba parallel 20 ms,
+JAX CPU 1.18 s, JAX CPU JIT 0.10 s.
 
 Compared with the i7-13700F ([`compare_machines.py`](compare_machines.py), median times side by side):
 
-![](sum_of_squares/sum_of_squares_benchmark_cpu_only_comparison.png)
-![](sinus/sinus_benchmark_CPU_only_comparison.png)
-![](matrix_multiplication/matrix_product_benchmark_CPU_only_comparison.png)
+![](sum_of_squares/sum_of_squares_comparison.png)
+![](sinus/sinus_comparison.png)
+![](matrix_multiplication/matrix_multiplication_comparison.png)
+![](linear_regression/linear_regression_1000000_comparison.png)
 
-- Code that runs on one core (pure Python, NumPy element-wise, Numba) is as fast to 1.9x slower on
+- Code that runs on one core (pure Python, NumPy element-wise, Numba) is as fast to 2x slower on
   the laptop: the speed of one core and of the memory are close on both machines.
 - Code that uses every core on compute-heavy work (JAX on the sine, the BLAS matrix product of NumPy
-  and JAX) is 3.5x to 4x slower: 8 threads against 24.
+  and JAX) is 3.3x to 4x slower: 8 threads against 24.
 - JAX JIT on the sum of squares is only 1.1x slower: this reduction reads 80 MB once, its speed is set
   by the memory bandwidth, which is close on both machines (as in the C++ benchmark).
-- On the sine, Numba is slower than NumPy on the laptop (2.2 s against 1.65 s) while both are equal
-  on the i7.
+- From one run to the next on the laptop, times vary by up to 1.5x (pure Python matrix product: 57 s
+  then 84 s; Numba sine: 2.2 s then 1.9 s), probably because a laptop changes its frequency with its
+  temperature.
 
 ## Conclusions
 

@@ -12,15 +12,17 @@ import json
 import os
 import platform
 import re
+import subprocess
 import time
 from pathlib import Path
 
-import jax
 import numpy as np
 import plotly.graph_objects as go
 
 
 def _timed_call(func, *args):
+    import jax  # here, so that compare_machines.py does not need JAX
+
     t0 = time.perf_counter()
     # JAX returns before the computation is finished: wait for it.
     # For non-JAX results, block_until_ready returns them unchanged.
@@ -82,12 +84,13 @@ def machine_name():
     ../Benchmark_Cpp/machine_name.sh does."""
     if os.environ.get("MACHINE"):
         return os.environ["MACHINE"]
-    try:
-        with open("/proc/cpuinfo") as f:  # Linux
-            model = next(line for line in f if line.startswith("model name"))
-        model = model.split(":", 1)[1]
-    except (OSError, StopIteration):
-        model = platform.processor()  # other systems: less precise
+    # CPU model: lscpu on Linux (x86 and ARM), sysctl on macOS, as in machine_name.sh
+    command = "LC_ALL=C lscpu | sed -n 's/^Model name: *//p'; sysctl -n machdep.cpu.brand_string"
+    out = subprocess.run(
+        command, shell=True, capture_output=True, text=True, check=False
+    )
+    lines = out.stdout.splitlines()
+    model = lines[0] if lines else platform.processor()  # e.g. Windows: less precise
     model = re.sub(r"\((R|TM)\)| @.*| (CPU|Processor)| [0-9]+-Core", "", model)
     return "_".join(model.split()) or "unknown-machine"
 

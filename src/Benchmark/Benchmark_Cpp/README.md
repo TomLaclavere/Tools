@@ -18,7 +18,8 @@ How each framework works and how they compare: [Docs/frameworks.md](Docs/framewo
 
 The sequential executables (`bench_O*`) are the single sequential reference: the other executables
 only measure their backend. Sizes go from 2^10 to 2^26 elements (8 KB to 512 MB per array), with a
-factor 2 between sizes: from L1 cache to main memory.
+factor 2 between sizes: from L1 cache to main memory. The largest size can be lowered without
+recompiling, e.g. `HADAMARD_MAX_LOG2=20` (quick test, or a machine with little memory).
 
 The GPU versions are measured in two ways:
 
@@ -226,22 +227,23 @@ cmake --build build-starpu-cuda -j $(nproc)
 ```
 
 Run it with three settings, each into its own file (`plot_results.py` names the series after the file).
-Each GPU worker uses one CPU core to drive the GPU: with 16 cores, 14 CPU workers + 1 GPU worker
-leave one core for the main thread.
+Each GPU worker uses one CPU core to drive the GPU: with `n` cores, `n - 2` CPU workers + 1 GPU
+worker leave one core for the main thread.
 
 ```bash
 export HWLOC_COMPONENTS=-gl STARPU_SCHED=dmda
 exe=build-starpu-cuda/bench_starpu_cuda
 opts="--benchmark_repetitions=5 --benchmark_out_format=json"
 out=results/$(./machine_name.sh)
+n=$(lscpu -p=CORE | grep -v '^#' | sort -u | wc -l)   # number of physical cores
 
 # 1. calibration: the first runs measure each task size on CPU and GPU (stored in ~/.starpu)
-STARPU_NCPU=14 STARPU_NCUDA=1 STARPU_CALIBRATE=1 $exe
+STARPU_NCPU=$((n - 2)) STARPU_NCUDA=1 STARPU_CALIBRATE=1 $exe
 
 # 2. measurements
-STARPU_NCPU=15 STARPU_NCUDA=0 $exe $opts --benchmark_out=$out/bench_starpu_cuda_cpu.json
-STARPU_NCPU=0  STARPU_NCUDA=1 $exe $opts --benchmark_out=$out/bench_starpu_cuda_gpu.json
-STARPU_NCPU=14 STARPU_NCUDA=1 $exe $opts --benchmark_out=$out/bench_starpu_cuda_both.json
+STARPU_NCPU=$((n - 1)) STARPU_NCUDA=0 $exe $opts --benchmark_out=$out/bench_starpu_cuda_cpu.json
+STARPU_NCPU=0           STARPU_NCUDA=1 $exe $opts --benchmark_out=$out/bench_starpu_cuda_gpu.json
+STARPU_NCPU=$((n - 2)) STARPU_NCUDA=1 $exe $opts --benchmark_out=$out/bench_starpu_cuda_both.json
 ```
 
 
@@ -251,10 +253,12 @@ STARPU_NCPU=14 STARPU_NCUDA=1 $exe $opts --benchmark_out=$out/bench_starpu_cuda_
 
 ```bash
 # REF_CPU: core for the sequential reference (bench_O*), a P-core on a hybrid CPU (default 0)
-# STARPU_NCPU: number of cores minus one (the main thread, which submits the tasks, needs a core)
+# STARPU_NCPU: StarPU workers, by default the number of cores minus one (the main thread, which
+#   submits the tasks, needs a core)
+# HADAMARD_MAX_LOG2: largest size 2^HADAMARD_MAX_LOG2 (default 26), e.g. 20 for a quick test
 # results go to results/<machine>/, <machine> being the CPU model (./machine_name.sh) unless
 # MACHINE is set (e.g. MACHINE=my-workstation, to tell apart two machines with the same CPU)
-export REF_CPU=0 STARPU_NCPU=15
+export REF_CPU=0
 ./run_benchmarks.sh build --benchmark_repetitions=5          # all executables of build: bench_O*, OpenMP, TBB
 # other build directories: only their backend (they also contain bench_O*, built with their compiler)
 ./run_benchmarks.sh build-starpu bench_starpu --benchmark_repetitions=5

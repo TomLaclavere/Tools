@@ -19,10 +19,17 @@ Personal sandbox where I keep **tests, benchmarks and reusable snippets** develo
 ## Installation
 
 ```bash
-git clone git@github.com:TomLaclavere/Tools.git
+git clone https://github.com/TomLaclavere/Tools.git
 cd Tools
 conda env create -f environment.yml
 conda activate tools
+```
+
+The environment contains everything, cosmology packages included. For the Python benchmarks only,
+this is enough:
+
+```bash
+pip install numpy numba jax plotly kaleido jupyterlab
 ```
 
 GPU benchmarks additionally require a CUDA-enabled JAX, see the [JAX installation guide](https://docs.jax.dev/en/latest/installation.html):

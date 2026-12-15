@@ -7,13 +7,15 @@ Usage: python bench_numpy.py <output.json> [n_repeat]
 """
 
 import json
+import os
 import sys
 import time
 from datetime import datetime
 
 import numpy as np
 
-SIZES = [2**k for k in range(10, 27)]  # 2^10 to 2^26, as in bench/bench_hadamard.cpp
+# 2^10 to 2^HADAMARD_MAX_LOG2 (default 26), as in bench/bench_hadamard.cpp
+SIZES = [2**k for k in range(10, int(os.environ.get("HADAMARD_MAX_LOG2", "26")) + 1)]
 
 
 def time_numpy(n, n_repeat):

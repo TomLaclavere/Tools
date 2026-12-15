@@ -45,7 +45,7 @@ for set in "${sets[@]}"; do
             echo "===== $backend on CPUs $cpus ($ncpus CPUs) -> $out"
             STARPU_NCPU=$((ncpus > 1 ? ncpus - 1 : 1)) taskset -c "$cpus" "$exe" \
                 --benchmark_out="$out" --benchmark_out_format=json "$@"
-            sed -i '/^ *"host_name": /d' "$out"
+            sed -i.bak '/^ *"host_name": /d' "$out" && rm "$out.bak"
         done
     done
 done

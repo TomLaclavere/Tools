@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <benchmark/benchmark.h>
 #include <cstddef>
+#include <cstdlib>
 #include <functional>
 #include <random>
 #include <vector>
@@ -96,6 +97,14 @@ void BM_HadamardResident(benchmark::State& state, Resident r)
 }
 #endif
 
+// Largest size: 2^HADAMARD_MAX_LOG2 elements (default 26). Lower it for a quick test or a
+// machine with little memory, e.g. HADAMARD_MAX_LOG2=20.
+int max_log2()
+{
+    const char* value = std::getenv("HADAMARD_MAX_LOG2");
+    return value ? std::atoi(value) : 26;
+}
+
 template <typename Function, typename Arg>
 void register_bench(const char* name, Function function, Arg arg)
 {
@@ -103,7 +112,7 @@ void register_bench(const char* name, Function function, Arg arg)
     // Factor 2 between sizes, to see the transitions between cache levels.
     benchmark::RegisterBenchmark(name, function, arg)
         ->RangeMultiplier(2)
-        ->Range(1 << 10, 1 << 26)
+        ->Range(1 << 10, int64_t { 1 } << max_log2())
         ->UseRealTime()
         ->Unit(benchmark::kMicrosecond);
 }

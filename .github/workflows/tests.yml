@@ -24,3 +24,28 @@ jobs:
       - name: Test mycosmo
         working-directory: sphinx_documentation
         run: python -m pytest mycosmo/tests -v
+
+  cpp-benchmark:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/Benchmark/Benchmark_Cpp
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y libtbb-dev
+
+      - name: Build the CPU versions
+        run: |
+          cmake -B build -DHADAMARD_ENABLE_TBB=ON
+          cmake --build build -j
+
+      - name: Run on small sizes and check the results
+        env:
+          HADAMARD_MAX_LOG2: "14"
+        run: |
+          for exe in build/bench_*; do
+            $exe --benchmark_min_time=0.01s | tee out.txt
+            if grep -q "ERROR OCCURRED" out.txt; then exit 1; fi
+          done

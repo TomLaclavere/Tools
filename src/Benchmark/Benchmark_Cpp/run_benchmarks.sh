@@ -12,7 +12,9 @@
 #   for build-sycl, build-starpu, build-cuda, name the backend executable, otherwise the
 #   reference would be measured again, with the compiler of that directory (e.g. icpx).
 # - The other executables measure their backend on every core of the machine.
-#   For StarPU, set STARPU_NCPU to the number of cores minus one (see README).
+#   StarPU gets one worker per core minus one (STARPU_NCPU, unless already set): the
+#   main thread, which submits the tasks, needs a core.
+# - Without taskset (e.g. macOS), the sequential reference is not pinned.
 # - The host name that Google Benchmark records is removed from the JSON files, so that
 #   the results can be published.
 #
@@ -35,6 +37,15 @@ if [[ ${#names[@]} -eq 0 ]]; then
     done
 fi
 ref_cpu=${REF_CPU:-0}
+# Physical cores: lscpu on Linux, sysctl on macOS
+cores=$(LC_ALL=C lscpu -p=CORE 2>/dev/null | grep -v '^#' | sort -u | wc -l || true)
+[[ $cores -gt 0 ]] || cores=$(sysctl -n hw.physicalcpu 2>/dev/null || echo 1)
+export STARPU_NCPU=${STARPU_NCPU:-$((cores > 1 ? cores - 1 : 1))}
+pin=(taskset -c "$ref_cpu")
+if ! command -v taskset > /dev/null; then
+    echo "taskset not found: the sequential reference is not pinned" >&2
+    pin=(env) # runs the command unchanged
+fi
 out_dir=results/$(./machine_name.sh)
 mkdir -p "$out_dir"
 
@@ -45,14 +56,14 @@ for name in "${names[@]}"; do
     exe=$build_dir/$name
     echo "===== $name"
     case "$name" in
-        bench_O*) run=(taskset -c "$ref_cpu" "$exe") ;;
+        bench_O*) run=("${pin[@]}" "$exe") ;;
         *) run=("$exe") ;;
     esac
     "${run[@]}" --benchmark_out="$out_dir/$name.json" --benchmark_out_format=json "$@"
-    sed -i '/^ *"host_name": /d' "$out_dir/$name.json"
+    sed -i.bak '/^ *"host_name": /d' "$out_dir/$name.json" && rm "$out_dir/$name.json.bak"
 done
 
 if [[ " ${names[*]} " == *" bench_O3 "* ]]; then
     echo "===== numpy"
-    taskset -c "$ref_cpu" "${PYTHON:-python3}" bench_numpy.py "$out_dir/numpy.json"
+    "${pin[@]}" "${PYTHON:-python3}" bench_numpy.py "$out_dir/numpy.json"
 fi
