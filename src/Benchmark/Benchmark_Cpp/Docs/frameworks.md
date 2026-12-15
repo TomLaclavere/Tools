@@ -4,7 +4,7 @@ This document explains the frameworks used in this benchmark: what each one is, 
 the work, how it is used in [`src/`](../src/), what went wrong while writing it, and what the
 measurements say. It ends with a side-by-side comparison and a guide for choosing one.
 
-The numbers come from [`results/arch-pc/hadamard_summary.csv`](../results/arch-pc/hadamard_summary.csv), measured
+The numbers come from [`results/Intel_Core_i7-13700F/hadamard_summary.csv`](../results/Intel_Core_i7-13700F/hadamard_summary.csv), measured
 on an Intel Core i7-13700F (8 P-cores + 8 E-cores, 24 threads, L2 2 MB per P-core, L3 30 MB,
 about 70 GB/s of RAM bandwidth) with an NVIDIA RTX 4070 Ti. A few experiments that are not in the
 CSV (thread counts, TBB partitioners, StarPU worker counts) were run on a laptop with an Intel

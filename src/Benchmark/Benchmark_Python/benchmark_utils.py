@@ -10,7 +10,8 @@
 
 import json
 import os
-import socket
+import platform
+import re
 import time
 from pathlib import Path
 
@@ -76,8 +77,19 @@ def _format_time(t):
 
 
 def machine_name():
-    """$MACHINE, by default the short host name: results are saved in a folder of that name."""
-    return os.environ.get("MACHINE") or socket.gethostname().split(".")[0]
+    """Name of the results folder: $MACHINE if set, otherwise the CPU model without
+    brand marks, frequency or spaces (e.g. Intel_Core_i7-13700F), as
+    ../Benchmark_Cpp/machine_name.sh does."""
+    if os.environ.get("MACHINE"):
+        return os.environ["MACHINE"]
+    try:
+        with open("/proc/cpuinfo") as f:  # Linux
+            model = next(line for line in f if line.startswith("model name"))
+        model = model.split(":", 1)[1]
+    except (OSError, StopIteration):
+        model = platform.processor()  # other systems: less precise
+    model = re.sub(r"\((R|TM)\)| @.*| (CPU|Processor)| [0-9]+-Core", "", model)
+    return "_".join(model.split()) or "unknown-machine"
 
 
 def bar_chart(bars, title):

@@ -1,7 +1,6 @@
 {
  "context": {
   "date": "2026-12-14",
-  "host_name": "arch-pc",
   "config": "numpy",
   "note": "medians recovered from hadamard_summary.csv (timed by the former plot_results.py)"
  },

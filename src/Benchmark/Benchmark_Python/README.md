@@ -11,23 +11,23 @@ How each framework works and how they compare: [Docs/frameworks.md](Docs/framewo
 
 | Benchmark | Notebook(s) | Results |
 |---|---|---|
-| Sum of squares | `sum_of_squares/benchmark_sum_of_squares*.ipynb` | ![](sum_of_squares/arch-pc/sum_of_squares_benchmark_cpu_only.png) |
-| Sine of an array | `sinus/benchmark_sinus*.ipynb` | ![](sinus/arch-pc/sinus_benchmark_CPU_only.png) |
-| Matrix multiplication | `matrix_multiplication/benchmark_matrix_multiplication*.ipynb` | ![](matrix_multiplication/arch-pc/matrix_product_benchmark_CPU_only.png) |
-| Linear regression (10^4 to 10^7 points) | `linear_regression/benchmark_reg_lin.ipynb` | ![](linear_regression/arch-pc/lin_reg_benchmark_10000000points.png) |
+| Sum of squares | `sum_of_squares/benchmark_sum_of_squares*.ipynb` | ![](sum_of_squares/Intel_Core_i7-13700F/sum_of_squares_benchmark_cpu_only.png) |
+| Sine of an array | `sinus/benchmark_sinus*.ipynb` | ![](sinus/Intel_Core_i7-13700F/sinus_benchmark_CPU_only.png) |
+| Matrix multiplication | `matrix_multiplication/benchmark_matrix_multiplication*.ipynb` | ![](matrix_multiplication/Intel_Core_i7-13700F/matrix_product_benchmark_CPU_only.png) |
+| Linear regression (10^4 to 10^7 points) | `linear_regression/benchmark_reg_lin.ipynb` | ![](linear_regression/Intel_Core_i7-13700F/lin_reg_benchmark_10000000points.png) |
 
 `*_CPU_only.ipynb` notebooks run without a GPU; the others need a CUDA-enabled JAX.
 Notebook outputs are not stored in git: results are saved as PNG, interactive HTML (open the `.html` files in a browser)
 and JSON (the times), in a folder named after the machine: `<benchmark>/<machine>/`. The machine name is `$MACHINE`,
-by default the short host name (set it before starting Jupyter, e.g. `MACHINE=laptop jupyter lab`); the results in
-git are in `arch-pc/`.
+by default the CPU model, e.g. `Intel_Core_i7-13700F` (to choose it, set it before starting Jupyter:
+`MACHINE=my-laptop jupyter lab`); the results in git are in `Intel_Core_i7-13700F/`.
 PNG export uses `kaleido`, which needs Chrome: if `write_image` fails, run `plotly_get_chrome` once.
 
 All results below were regenerated on the same machine with the corrected notebooks (December 2026).
 
 ### Comparing machines
 
-Run the notebooks on each machine with its own `MACHINE` name (on a machine without a GPU, only the
+Run the notebooks on each machine (each gets its own folder; on a machine without a GPU, only the
 `*_CPU_only.ipynb` ones), gather the `<benchmark>/<machine>/` folders in one repository, then run
 `python compare_machines.py`. For each figure measured on two machines or more, it writes
 `<benchmark>/<figure>_comparison.html/.png`: the median times side by side, one color per machine.

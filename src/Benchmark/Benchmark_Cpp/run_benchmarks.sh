@@ -2,7 +2,7 @@
 # Run every benchmark executable of a build directory and save the results
 # as JSON in results/<machine>/<executable>.json.
 #
-# - <machine> is $MACHINE, by default the short host name: run on several machines,
+# - <machine> is $MACHINE, by default the CPU model (see machine_name.sh): run on several machines,
 #   then plot_results.py draws one figure per machine and a comparison figure.
 # - bench_O0 ... bench_O3_native measure the sequential reference: they are pinned on
 #   one core, REF_CPU (default 0). On a hybrid CPU, choose a P-core. When the build
@@ -19,7 +19,7 @@ cd "$(dirname "$0")"
 build_dir=${1:-build}
 shift || true
 ref_cpu=${REF_CPU:-0}
-out_dir=results/${MACHINE:-${HOSTNAME%%.*}}
+out_dir=results/$(./machine_name.sh)
 mkdir -p "$out_dir"
 
 # hwloc's "gl" plugin queries the X11 display and can hang starpu_init: disable it.

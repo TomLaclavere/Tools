@@ -7,7 +7,6 @@ Usage: python bench_numpy.py <output.json> [n_repeat]
 """
 
 import json
-import socket
 import sys
 import time
 from datetime import datetime
@@ -50,7 +49,6 @@ def main():
             )
     context = {
         "date": datetime.now().astimezone().isoformat(timespec="seconds"),
-        "host_name": socket.gethostname(),
         "numpy_version": np.__version__,
         "config": "numpy",
     }

@@ -1,5 +1,5 @@
 {
- "machine": "arch-pc",
+ "machine": "Intel_Core_i7-13700F",
  "title": "Linear Regression - 10000000 points | 100 iterations",
  "timings": {
   "Python": [

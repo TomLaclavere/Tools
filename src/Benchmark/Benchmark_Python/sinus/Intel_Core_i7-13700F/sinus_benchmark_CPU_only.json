@@ -1,5 +1,5 @@
 {
- "machine": "arch-pc",
+ "machine": "Intel_Core_i7-13700F",
  "title": "Execution Time Comparison of Sinus Implementations - 100000000 size",
  "timings": {
   "Python": [

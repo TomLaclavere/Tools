@@ -5,7 +5,7 @@
 # Each core set is given as label=cpulist (taskset syntax). For every set and every
 # CPU backend found in the build directories, the results go to
 # results/<machine>/<executable>_<label>.json (<machine>: $MACHINE, by default the
-# short host name).
+# CPU model, see machine_name.sh).
 #   - OpenMP and TBB start one thread per CPU of the set (they follow the CPU mask).
 #   - StarPU gets one worker per CPU of the set minus one: the remaining CPU is for
 #     the main thread, which submits the tasks (with a single CPU, 1 worker shares it).
@@ -26,7 +26,7 @@ while [[ $# -gt 0 && $1 != "--" ]]; do
     shift
 done
 [[ ${1:-} == "--" ]] && shift
-out_dir=results/${MACHINE:-${HOSTNAME%%.*}}
+out_dir=results/$(./machine_name.sh)
 mkdir -p "$out_dir"
 
 # hwloc's "gl" plugin queries the X11 display and can hang starpu_init: disable it.

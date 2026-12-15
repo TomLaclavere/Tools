@@ -1,5 +1,5 @@
 {
- "machine": "arch-pc",
+ "machine": "Intel_Core_i7-13700F",
  "title": "Execution Time Comparison of Matrices Product Implementations - A (1000, 1000) @ B(1000, 1000)",
  "timings": {
   "Python": [

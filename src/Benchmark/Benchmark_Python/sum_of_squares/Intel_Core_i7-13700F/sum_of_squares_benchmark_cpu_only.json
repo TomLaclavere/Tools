@@ -1,5 +1,5 @@
 {
- "machine": "arch-pc",
+ "machine": "Intel_Core_i7-13700F",
  "title": "Execution Time Comparison of Sum of Squares Implementations - 10000000 elements",
  "timings": {
   "Python": [

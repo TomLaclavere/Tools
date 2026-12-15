@@ -152,8 +152,53 @@ def color(i):
     return qualitative.Plotly[i % len(qualitative.Plotly)]
 
 
-def machine_figure(machine, results):
-    """Figure of one machine: the reference is dashed gray in the rows after the first."""
+def cache_sizes(directory):
+    """[(name, bytes)] of the data caches of one core, as recorded by Google Benchmark."""
+    for path in sorted(directory.glob("*.json")):
+        caches = json.loads(path.read_text())["context"].get("caches")
+        if caches:
+            return [
+                (f"L{c['level']}", c["size"])
+                for c in sorted(caches, key=lambda c: c["level"])
+                if c["type"] != "Instruction"
+            ]
+    return []
+
+
+def add_cache_lines(fig, caches, n_rows):
+    """Dotted vertical line where the 3 arrays fill each cache: n = size / 24 bytes."""
+    for name, size in caches:
+        n = size / BYTES_PER_ELEMENT
+        text = f"{size // 2**20} MB" if size >= 2**20 else f"{size // 2**10} KB"
+        for row in range(1, n_rows + 1):
+            for col in (1, 2):
+                axis = 2 * (row - 1) + col
+                suffix = "" if axis == 1 else str(axis)
+                fig.add_vline(
+                    x=n,
+                    line={"color": "gray", "width": 1, "dash": "dot"},
+                    row=row,
+                    col=col,
+                )
+                fig.add_annotation(
+                    x=np.log10(n),  # annotations on a log axis take log10(x)
+                    xref=f"x{suffix}",
+                    y=1,
+                    yref=f"y{suffix} domain",
+                    text=f"{name} {text}",
+                    showarrow=False,
+                    xanchor="left",
+                    yanchor="top",
+                    font={"size": 10, "color": "gray"},
+                )
+
+
+def machine_figure(machine, results, caches):
+    """Figure of one machine: the reference is dashed gray in the rows after the first.
+
+    The cache lines mark the sizes per core: the parallel versions spread the arrays over
+    the caches of all their cores (L1 and L2 are per core, L3 is shared).
+    """
     groups = {}
     for row, (name, series) in enumerate(group_series(results).items()):
         groups[name] = [
@@ -167,7 +212,9 @@ def machine_figure(machine, results):
             for i, (label, by_n) in enumerate(series)
         ]
     title = f"Hadamard product c = a * b (double), {machine}"
-    return make_figure(groups, title), len(groups)
+    fig = make_figure(groups, title)
+    add_cache_lines(fig, caches, len(groups))
+    return fig, len(groups)
 
 
 def comparison_figure(per_machine):
@@ -221,7 +268,7 @@ def main():
                         [config, kernel, n, t, n * BYTES_PER_ELEMENT / t / 1e9]
                     )
         print(f"Written {directory / 'hadamard_summary.csv'}")
-        fig, n_rows = machine_figure(directory.name, results)
+        fig, n_rows = machine_figure(directory.name, results, cache_sizes(directory))
         save(fig, directory / "hadamard_benchmark", n_rows)
 
     if not per_machine:
