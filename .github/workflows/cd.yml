@@ -19,7 +19,7 @@ jobs:
           python-version: 3.11
 
       - name: Install dependencies
-        run: python -m pip install myst-parser numpydoc numpy sphinx sphinx_rtd_theme
+        run: python -m pip install numpy -r sphinx_documentation/requirements.txt
 
       - name: Build API documentation
         run: |

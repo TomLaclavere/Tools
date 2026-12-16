@@ -9,6 +9,8 @@ Comparison of execution time for the same computation written with:
 
 How each framework works and how they compare: [Docs/frameworks.md](Docs/frameworks.md).
 
+Dependencies, on top of the root environment: `pip install -r requirements.txt` (Numba, JAX on CPU).
+
 | Benchmark | Notebook | Results |
 |---|---|---|
 | Sum of squares | `sum_of_squares/benchmark_sum_of_squares.ipynb` | ![](sum_of_squares/Intel_Core_i7-13700F/sum_of_squares.png) |

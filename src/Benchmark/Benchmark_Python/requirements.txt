@@ -1,0 +1,2 @@
+numba
+jax  # CPU only; for GPU: pip install -U "jax[cuda12]"

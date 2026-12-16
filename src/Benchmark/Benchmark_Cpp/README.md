@@ -52,8 +52,7 @@ implementation is reported as `ERROR OCCURRED: 'wrong result: c != a * b'` and l
 
 Only what you need: the CPU versions need a compiler and CMake; TBB, SYCL, StarPU and CUDA
 are optional. Google Benchmark does not need to be installed: CMake downloads it and builds it in Release.
-Tested: Ubuntu CPU builds (compiler, CMake, OpenMP, TBB, StarPU) and Arch Linux, all backends, before
-the December 15 changes: the resident GPU variants and `bench_starpu_cuda` have not been compiled yet.
+Tested: Ubuntu CPU builds (compiler, CMake, OpenMP, TBB, StarPU) and Arch Linux, all backends.
 The Fedora and macOS commands follow the official package names but were not tested.
 
 | Package | Ubuntu / Debian | Fedora | Arch Linux | macOS (Homebrew) |

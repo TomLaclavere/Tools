@@ -2,34 +2,21 @@ name: tools
 channels:
   - conda-forge
 dependencies:
+  # Core only: folder-specific packages are in each folder's requirements.txt
+  # (pip install -r <folder>/requirements.txt)
   - python=3.11
-  # Core scientific stack
   - numpy
   - scipy
   - matplotlib
   - plotly
-  - numba
+  - python-kaleido  # PNG export of plotly figures
+  - h5py
   # Notebooks
   - jupyterlab
   - ipykernel
-  # Cosmology / CMB
-  - healpy
-  - emcee
-  - corner
-  - tqdm
-  # Tests & docs
+  # Tests & dev tools
   - pytest
-  - sphinx
-  - sphinx_rtd_theme
-  - numpydoc
-  - myst-parser
-  # Dev tools
   - ruff
   - pre-commit
   - nbstripout
   - pip
-  - pip:
-      - jax          # CPU only; for GPU: pip install -U "jax[cuda12]"
-      - camb
-      - getdist
-      - kaleido      # PNG export of plotly figures

@@ -1,0 +1,5 @@
+healpy
+emcee
+corner
+tqdm
+camb

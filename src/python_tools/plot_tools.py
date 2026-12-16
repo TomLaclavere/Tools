@@ -1,6 +1,5 @@
 import numpy as np
 import plotly.graph_objects as go
-from getdist import plots, MCSamples
 
 def plot_angle_3d(ax, origin, v1, v2, angle, num_points=1000, radius=0.5, **kwargs):
     """Plot angle 3d.
@@ -145,7 +144,12 @@ def triangle_plot(samples_flat, param_names):
         Flat array from emcee. The shape of the array is (n_walkers x n_samples, n_params).
     param_names : array_like
         Array of the parameter names.
+
+    Requires GetDist (``pip install getdist``), imported here so that the other
+    functions work without it.
     """
+    from getdist import MCSamples, plots
+
     mcsamples = MCSamples(samples=samples_flat, names=param_names, labels=param_names)
 
     best_fit = np.median(samples_flat, axis=0)

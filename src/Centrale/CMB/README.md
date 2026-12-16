@@ -9,6 +9,7 @@
 
 ```bash
 conda activate tools
+pip install -r requirements.txt
 python cmb_fit.py
 ```
 

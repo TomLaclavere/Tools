@@ -4,6 +4,8 @@ The commands used are the following. The example package documented here is [`my
 and the result is online at https://tomlaclavere.github.io/Tools/.
 
 # Build Documentation
+Install Sphinx and the extensions used here with `pip install -r requirements.txt`.
+
 In the main branch, generate your documentation using Sphinx :
 
 ```bash
