@@ -14,6 +14,6 @@ fi
 model=$( (LC_ALL=C lscpu 2>/dev/null | sed -n 's/^Model name: *//p'
     sysctl -n machdep.cpu.brand_string 2>/dev/null) | head -n 1 || true)
 name=$(echo "$model" |
-    sed -E 's/\((R|TM)\)//g; s/ @.*//; s/ (CPU|Processor)//g;
+    sed -E 's/^[0-9]+th Gen //; s/\((R|TM)\)//g; s/ @.*//; s/ (CPU|Processor)//g;
             s/ [0-9]+-Core//g; s/ +/ /g; s/^ //; s/ $//; s/ /_/g')
 echo "${name:-unknown-machine}"

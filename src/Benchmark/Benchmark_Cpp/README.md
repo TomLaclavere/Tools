@@ -107,8 +107,8 @@ export PKG_CONFIG_PATH=/usr/local/lib/pkgconfig   # add it to ~/.bashrc / ~/.zsh
 pkg-config --modversion starpu-1.4                # must print 1.4.x
 ```
 
-Keep the prefix under `/usr`: `CMakeLists.txt` drops the StarPU include directories that do not
-start with `/usr` (workaround for Ubuntu's `.pc` file).
+`CMakeLists.txt` drops the StarPU include directories that do not exist (workaround for the
+`-I/include` of Ubuntu's `.pc` file): any prefix works.
 
 ### macOS
 
@@ -216,11 +216,28 @@ the GPU, StarPU copies the chunks to the GPU and back by itself. A performance m
 scheduler predict where each task finishes first.
 
 StarPU must be built with CUDA (Ubuntu's `libstarpu-dev` is not). In the Arch Linux build above,
-replace `--disable-cuda` by `--enable-cuda --with-cuda-dir=/opt/cuda`, then check that a CUDA worker
-is listed:
+replace `--disable-cuda` by `--enable-cuda --with-cuda-dir=/opt/cuda --disable-starpufft`.
+
+StarPU 1.4.12 does not compile with CUDA 13 as is:
+
+- CUDA 13 removed `cudaDeviceProp::computeMode`, read in `src/drivers/cuda/driver_cuda.c` and
+  `driver_cuda1.c`. Replace each `props[devid].computeMode` test by the attribute query:
+
+  ```c
+  int compute_mode = 0;
+  cudaDeviceGetAttribute(&compute_mode, cudaDevAttrComputeMode, devid);
+  if (compute_mode == cudaComputeModeExclusive)
+  ```
+
+- `starpufft` (optional FFT library, not used here) uses cuFFT error codes removed in CUDA 13:
+  `--disable-starpufft` skips it.
+
+Build as your user and only install as root (`make -j $(nproc)`, then `sudo make install`): a
+`sudo make install` on an unbuilt tree compiles as root, and the next `make` cannot overwrite those
+files. Then check that a CUDA worker is listed:
 
 ```bash
-starpu_machine_display          # must show "CUDA 0 (...)"
+HWLOC_COMPONENTS=-gl starpu_machine_display   # must show "CUDA 0 (...)"
 cmake -B build-starpu-cuda -DHADAMARD_ENABLE_STARPU=ON -DHADAMARD_ENABLE_CUDA=ON -DHADAMARD_ENABLE_STARPU_CUDA=ON
 cmake --build build-starpu-cuda -j $(nproc)
 ```
@@ -269,6 +286,8 @@ python plot_results.py      # results/<machine>/hadamard_summary.csv and hadamar
 
 - `bench_O*` (the sequential reference) run pinned on `REF_CPU`: unpinned, the scheduler may put them
   on an E-core, 30 to 50% slower.
+- If StarPU is built with CUDA, `bench_starpu` also starts a CUDA worker by default, which takes a
+  core: set `STARPU_NCUDA=0` for the CPU-only runs (main procedure and `run_core_budget.sh`).
 - The other executables use every core of the machine, with each framework's default thread count
   (OpenMP and TBB: one thread per hardware thread, hyper-threads included).
 - `run_benchmarks.sh` also times NumPy (`np.multiply(a, b, out=c)`, [`bench_numpy.py`](bench_numpy.py))
@@ -330,25 +349,26 @@ StarPU does (`bench_starpu_cuda`, see above).
 ## Results
 
 Machine: Intel Core i7-13700F (8 P-cores + 8 E-cores, 24 threads; L2 2 MB per P-core, L3 30 MB),
-32 GB RAM, NVIDIA GeForce RTX 4070 Ti (PCIe). GCC 16.2, CUDA 13.5, oneAPI `icpx` 2026.0, oneTBB 2023.2,
-StarPU 1.4.12, NumPy 2.4. December 2026.
+32 GB RAM, NVIDIA GeForce RTX 4070 Ti (12 GB, PCIe 4.0). GCC 16.2, CUDA 13.5, oneAPI `icpx` 2026.0,
+oneTBB 2023.2, StarPU 1.4.12 (built with CUDA, see [StarPU on CPU + GPU](#starpu-on-cpu--gpu-bench_starpu_cuda)),
+NumPy 2.4. December 17, 2026, with the [main procedure](#main-procedure) and the three sub-procedures.
+SYCL ran on the CPU only: this CPU has no integrated GPU, and SYCL on NVIDIA GPUs needs Codeplay's
+plugin, which is no longer distributed as a binary for recent oneAPI versions.
 
-These results were measured with the previous procedure (December 14): sizes with a factor 4,
-a sequential reference inside every executable, GPU versions with transfers only, SYCL device not
-recorded. Rerun with the [main procedure](#main-procedure) and the sub-procedures to update them.
-
-Files: [`results/Intel_Core_i7-13700F/`](results/Intel_Core_i7-13700F/). How it was run (5 repetitions, median; at the time,
-outputs went directly to `results/` and NumPy was timed by `plot_results.py`):
+Files: [`results/Intel_Core_i7-13700F/`](results/Intel_Core_i7-13700F/). How it was run:
 
 ```bash
-# sequential-only executables (O0, O2, O3, O3_native), pinned on a P-core
-taskset -c 0 build/bench_O3 --benchmark_repetitions=5 --benchmark_out=results/bench_O3.json --benchmark_out_format=json
-# parallel backends (openmp, tbb, cuda, sycl, starpu): all cores
-STARPU_NCPU=15 ./run_benchmarks.sh build-starpu --benchmark_repetitions=5
+export REF_CPU=0 STARPU_NCUDA=0 PYTHON=python   # StarPU built with CUDA: CPU-only runs without GPU worker
+./run_benchmarks.sh build --benchmark_repetitions=5
+./run_benchmarks.sh build-starpu bench_starpu --benchmark_repetitions=5
+./run_benchmarks.sh build-cuda bench_cuda --benchmark_repetitions=5
+./run_core_budget.sh "build build-starpu" p1=0 p8=0,2,4,6,8,10,12,14 p8e8=0,2,4,6,8,10,12,14,16-23 \
+    -- --benchmark_repetitions=5
+source /opt/intel/oneapi/setvars.sh
+ONEAPI_DEVICE_SELECTOR=opencl:cpu build-sycl/bench_sycl --benchmark_repetitions=5 \
+    --benchmark_out_format=json --benchmark_out=results/$(./machine_name.sh)/bench_sycl_cpu.json
+# then the 4 StarPU CPU + GPU commands of the section above (calibration, cpu, gpu, both)
 ```
-
-The sequential executables are pinned on a P-core: unpinned, the scheduler can put the process on
-an E-core (30 to 50% slower), which gave a fake 5x difference between `-O2` and `-O3` in a first run.
 
 ![](results/Intel_Core_i7-13700F/hadamard_benchmark.png)
 
@@ -356,44 +376,70 @@ Time per product (microseconds); bandwidth = 24 bytes per element / time:
 
 | n (size of one array) | 2^10 (8 KB) | 2^14 (128 KB) | 2^18 (2 MB) | 2^20 (8 MB) | 2^22 (32 MB) | 2^26 (512 MB) | Bandwidth at 2^26 |
 |---|---|---|---|---|---|---|---|
-| sequential `-O0` | 1.00 | 13.9 | 227 | 1907 | 4283 | 68979 | 23 GB/s |
-| sequential `-O2` | 0.11 | 2.39 | 94 | 1790 | 2825 | 47975 | 34 GB/s |
-| sequential `-O3` | 0.11 | 2.84 | 96 | 1788 | 2899 | 48084 | 34 GB/s |
-| sequential `-O3 -march=native` | 0.06 | 2.83 | 93 | 1016 | 2924 | 49615 | 32 GB/s |
-| OpenMP | 14.5 | 14.9 | 24.5 | 110 | 1165 | 23319 | 69 GB/s |
-| TBB | 6.6 | 7.8 | 21.8 | 87 | 1135 | 23036 | 70 GB/s |
-| StarPU (15 workers) | 91 | 90 | 91 | 202 | 1099 | 21929 | 73 GB/s |
-| SYCL (on the CPU, OpenCL) | 77 | 138 | 1425 | 3001 | 7604 | 97266 | 17 GB/s |
-| CUDA (with transfers) | 64 | 99 | 589 | 1834 | 7615 | 118833 | 14 GB/s |
-| NumPy `np.multiply(out=c)` | 0.68 | 5.0 | 99 | 431 | 2863 | 49632 | 33 GB/s |
+| sequential `-O0` | 0.87 | 13.6 | 225 | 1880 | 4220 | 69100 | 23 GB/s |
+| sequential `-O2` | 0.11 | 2.40 | 96.1 | 1790 | 2810 | 47600 | 34 GB/s |
+| sequential `-O3` | 0.11 | 2.37 | 89.1 | 1740 | 2760 | 47900 | 34 GB/s |
+| sequential `-O3 -march=native` | 0.10 | 2.78 | 89.6 | 997 | 2890 | 50000 | 32 GB/s |
+| OpenMP (24 threads) | 16.2 | 18.8 | 37.0 | 163 | 1420 | 24500 | 66 GB/s |
+| TBB (24 threads) | 7.02 | 8.73 | 27.0 | 106 | 1220 | 23100 | 70 GB/s |
+| StarPU (15 workers) | 118 | 99.5 | 131 | 243 | 1230 | 22500 | 72 GB/s |
+| SYCL on the CPU, with transfers | 86.9 | 161 | 1650 | 3110 | 8300 | 99600 | 16 GB/s |
+| SYCL on the CPU, resident | 18.0 | 20.1 | 45.0 | 115 | 1380 | 24000 | 67 GB/s |
+| CUDA, with transfers | 66.7 | 108 | 607 | 1890 | 7910 | 121000 | 13 GB/s |
+| CUDA, resident | 4.02 | 4.13 | 5.83 | 11.1 | 248 | 3870 | 416 GB/s |
+| StarPU CPU + GPU, CPU workers only (15) | 180 | 184 | 186 | 290 | 1260 | 23200 | 69 GB/s |
+| StarPU CPU + GPU, GPU worker only | 30.8 | 56.7 | 409 | 1370 | 6280 | 99300 | 16 GB/s |
+| StarPU CPU + GPU, both (14 CPU + 1 GPU) | 183 | 185 | 195 | 293 | 1680 | 43800 | 37 GB/s |
+| NumPy `np.multiply(out=c)` | 0.33 | 5.23 | 101 | 523 | 2830 | 49500 | 33 GB/s |
+
+Same core sets for the CPU backends (`run_core_budget.sh`): time at 2^10, best bandwidth, bandwidth at 2^26.
+p1: CPU 0; p8: one hyper-thread of each of the 8 P-cores; p8e8: the same plus the 8 E-cores.
+StarPU has one worker less than CPUs (the main thread needs one).
+
+| | p1 | p8 | p8e8 | all 24 threads (main procedure) |
+|---|---|---|---|---|
+| OpenMP | 0.18 us, 135 GB/s, 32 GB/s | 4.4 us, 487 GB/s (2^18), 73 GB/s | 12.6 us, 221 GB/s (2^18), 63 GB/s | 16.2 us, 170 GB/s (2^18), 66 GB/s |
+| TBB | 0.81 us, 130 GB/s, 32 GB/s | 4.5 us, 242 GB/s (2^18), 77 GB/s | 6.7 us, 229 GB/s (2^18), 71 GB/s | 7.0 us, 238 GB/s (2^20), 70 GB/s |
+| StarPU | 22.6 us, 54 GB/s, 33 GB/s | 36 us, 114 GB/s (2^18), 61 GB/s | 128 us, 112 GB/s (2^21), 72 GB/s | (15 workers = p8e8) |
 
 All results were checked against `std::transform`: no implementation gave a wrong result.
 
 ### Conclusions
 
-- Compiler: `-O2` is up to 9x faster than `-O0` in L1 cache, 2.4x in L2, 1.4x in main memory.
-  `-O2` and `-O3` are equal: GCC already vectorizes this loop at `-O2`. `-march=native` (AVX2) gives
-  2x on the smallest size (in L1) and 1.8x at 2^20 (in L3), nothing in main memory.
-- Memory bandwidth is the limit: from 2^22 elements (96 MB for the 3 arrays, more than the L3) every
-  CPU version falls to ~33 GB/s with one thread, ~70 GB/s with all threads. Multi-threading only
-  doubles the speed there, while it reaches 290 GB/s (TBB) when the data fits in the caches of all cores.
-- Parallel overhead: each call costs ~7 us with TBB, ~15 us with OpenMP and ~90 us with StarPU
-  (task submission, data registration and partitioning). TBB beats the sequential version from
-  2^16 elements, OpenMP from 2^18, StarPU from 2^20 (equal at 2^18). Below, stay sequential.
-- StarPU workers busy-wait on 15 cores during the whole run: in the same executable, the
-  sequential version was 3x slower (`bench_starpu/sequential` in the CSV). This is why the parallel
-  executables no longer measure the sequential version.
-- CUDA is slower than one CPU core at every size: each call allocates GPU memory and copies 3 arrays over
-  PCIe, which gives ~14 GB/s, below one CPU core. A GPU only pays off when the data stays on the GPU
-  between calls, or when the computation per byte is much larger than one multiplication.
-- SYCL runs on the CPU here (the i7-13700F has no integrated GPU, and no SYCL plugin for NVIDIA GPUs is
-  installed): `malloc_device` + copies + kernel launch cost ~77 us per call and it stays below the
-  sequential version. To run it on the RTX 4070 Ti, install Codeplay's "oneAPI for NVIDIA GPUs" plugin.
-- Unexplained at 2^20 (24 MB for the 3 arrays, close to the 30 MB of L3): the `-O2` / `-O3` loop reaches
-  only 14 GB/s, less than in main memory (34 GB/s at 2^22), while `-march=native` reaches 25 GB/s and
-  NumPy 56 GB/s (hence NumPy "2.4x faster than C" at this size only). On a laptop with a smaller L3,
-  neither the alignment of the arrays nor huge pages changed the speed. A guess is that the arrays
-  barely fit in the L3 and evict each other; the factor 2 between sizes should show where it starts.
+- Compiler: `-O2` is up to 8.6x faster than `-O0` in L1 cache, ~5x in L2, ~2x in L3, 1.4x in main
+  memory. `-O2` and `-O3` are equal: GCC already vectorizes this loop at `-O2`. `-march=native` (AVX2)
+  gives 1.1x to 1.6x in L1 (2^10, 2^11), nothing from L2 to 2^18 nor in main memory, but 1.6x to 1.8x
+  from 2^19 to 2^21 (see the dip below).
+- The dip seen on December 14 at 2^20 is confirmed and spans 2^19 to 2^21 (3 arrays of 12 to 48 MB):
+  the `-O2` / `-O3` loop falls to 13 to 20 GB/s, below its main-memory speed (34 GB/s at 2^22),
+  `-march=native` to 22 to 32 GB/s, while NumPy stays at 39 to 63 GB/s on the same core. It starts
+  when the arrays still fit in the 30 MB of L3, and ends when they are well outside. Not explained;
+  the laptop does not show it.
+- Memory bandwidth is the limit: from 2^22 elements (96 MB for the 3 arrays) every CPU version falls
+  to ~33 GB/s with one thread and 63 to 77 GB/s with many. In the caches, the parallel versions go
+  much higher: up to 487 GB/s (OpenMP on the 8 P-cores, at 2^18).
+- Fewer, equal cores are better for OpenMP: on the 8 P-cores (one thread each) it has the smallest
+  overhead (4.4 us), the best cache bandwidth (487 GB/s) and 73 GB/s in RAM. Adding E-cores or
+  hyper-threads lowers all three: its static split makes every thread wait for the slowest one.
+  TBB, with work stealing, gives about the same bandwidths on every set (229 to 242 GB/s, 70 to
+  77 GB/s); only its overhead grows a little.
+- Parallel overhead per call: ~7 us for TBB, ~16 us for OpenMP (24 threads), ~18 us for SYCL resident
+  on the CPU, ~120 us for StarPU. They beat the sequential version from 2^17 (TBB, OpenMP, SYCL
+  resident) and 2^19 (StarPU) elements.
+- StarPU's overhead grew from ~90 us (December 14, StarPU built without CUDA) to ~120 us with the
+  CUDA build, with `STARPU_NCUDA=0`; in `bench_starpu_cuda` (another codelet, `dmda` scheduler) it is
+  ~180 us. Not investigated.
+- CUDA with transfers is slower than one CPU core at every size (13 GB/s: PCIe, allocations at each
+  call). Resident, the GPU is the fastest version from 2^15 elements: ~4 us per call, 2.3 TB/s at
+  2^20 (the 24 MB fit in the 48 MB of L2 of the GPU), 416 GB/s in GPU memory (2^26), 6x the CPU's
+  main-memory bandwidth.
+- StarPU on CPU + GPU: with the data on the host, the GPU worker alone reaches only 16 GB/s (StarPU
+  copies each chunk over PCIe at each call, like the CUDA version with transfers). With both CPU and
+  GPU workers, the `dmda` scheduler sends part of the chunks to the GPU, and at 2^26 the result is
+  2x slower than the CPU workers alone (37 against 69 GB/s): for a kernel that does one multiplication
+  per 24 bytes, the transfer costs more than the computation it saves.
+- SYCL on the CPU: resident, it behaves like another CPU backend (67 GB/s in RAM, beats the
+  sequential version from 2^17); with transfers, the useless "device" copies cap it at 16 GB/s.
 
 ### Second machine: Intel Core Ultra 5 325 (laptop)
 
@@ -440,15 +486,15 @@ What differs from the i7-13700F:
 
 - One core in main memory gives about the same bandwidth (30 GB/s against 34 GB/s): one core cannot
   saturate the memory on either machine.
-- All cores in main memory give about the same bandwidth too (62 to 71 GB/s against 69 to 73 GB/s),
+- All cores in main memory give about the same bandwidth too (62 to 71 GB/s against 66 to 72 GB/s),
   with 8 threads instead of 24: at that size the memory is the limit, not the number of cores.
-- In the caches the i7 goes twice as high (best: 289 GB/s with TBB against 148 GB/s here): more cores,
-  hence more L1 and L2 in total.
+- In the caches the i7 goes higher (with all threads, best: 238 GB/s with TBB against 148 GB/s here;
+  487 GB/s with OpenMP on its 8 P-cores): more cores, hence more L1 and L2 in total.
 - The parallel overheads are larger here (TBB ~8 us, OpenMP ~20 us, StarPU 150 to 250 us), so the
   parallel versions beat the sequential one from about the same sizes: TBB from 2^16, OpenMP from
   2^17, StarPU from 2^19.
-- `-march=native` is slower than plain `-O3` in main memory here (26 against 30 GB/s), which the i7
-  does not show. Not investigated.
+- `-march=native` is slower than plain `-O3` in main memory here (26 against 30 GB/s); the i7 barely
+  shows it (32 against 34 GB/s). Not investigated.
 - SYCL on the CPU: the resident version behaves like another CPU parallel backend, with a larger
   overhead (~50 us per call against ~8 us for TBB): it beats the sequential version from 2^18 and
   reaches the same bandwidths as TBB (119 GB/s in the caches, 71 GB/s in main memory). The version
@@ -462,13 +508,13 @@ What differs from the i7-13700F:
   resident version stays normal at this size). Not explained: the allocation and copies of
   3 x 512 MB at each call.
 - No dip at the L3 limit: with a factor 2 between sizes, the `-O2` / `-O3` bandwidth goes down
-  smoothly from 40 GB/s (2^19, the 3 arrays fill the 12 MB of L3) to 30 GB/s (main memory). The dip
-  of the i7 at 2^20 is to be checked with its rerun.
+  smoothly from 40 GB/s (2^19, the 3 arrays fill the 12 MB of L3) to 30 GB/s (main memory). The i7
+  shows a dip from 2^19 to 2^21 (see above).
 
 ### Comparison of the two machines
 
-`plot_results.py` draws the series measured on both machines (solid: laptop, dashed: i7). The i7
-series still come from the previous procedure (sizes with a factor 4, StarPU with 15 workers).
+`plot_results.py` draws the series measured on both machines (solid: laptop, dashed: i7), both with
+the current procedure.
 
 ![](results/hadamard_comparison.png)
 

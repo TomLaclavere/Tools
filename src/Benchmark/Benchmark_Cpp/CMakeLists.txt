@@ -98,8 +98,13 @@ if(HADAMARD_ENABLE_STARPU)
   pkg_check_modules(STARPU REQUIRED IMPORTED_TARGET starpu-1.4)
   # Ubuntu's starpu-1.4.pc lists a non-existent "-I/include": drop missing dirs.
   get_target_property(_starpu_incs PkgConfig::STARPU INTERFACE_INCLUDE_DIRECTORIES)
-  list(FILTER _starpu_incs INCLUDE REGEX "^/usr")
-  set_target_properties(PkgConfig::STARPU PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${_starpu_incs}")
+  set(_starpu_existing_incs "")
+  foreach(_dir IN LISTS _starpu_incs)
+    if(IS_DIRECTORY "${_dir}")
+      list(APPEND _starpu_existing_incs "${_dir}")
+    endif()
+  endforeach()
+  set_target_properties(PkgConfig::STARPU PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${_starpu_existing_incs}")
   add_hadamard_benchmark(bench_starpu
     SOURCES src/hadamard_starpu.cpp
     OPTIONS -O3 -march=native

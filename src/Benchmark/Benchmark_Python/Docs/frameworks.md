@@ -6,8 +6,8 @@ notebooks, the pitfalls met while writing the benchmarks, and what the measureme
 a side-by-side comparison and a guide for choosing one.
 
 The numbers come from the [README](../README.md) (median of 5 calls after a first call, float64
-everywhere), measured on an Intel Core i7-13700F (16 cores / 24 threads, 32 GB RAM) with an NVIDIA
-GeForce RTX 4070 Ti, Python 3.11, NumPy 2.4, Numba 0.68, JAX 0.10.
+everywhere), measured on December 17, 2026 on an Intel Core i7-13700F (16 cores / 24 threads, 32 GB RAM)
+with an NVIDIA GeForce RTX 4070 Ti, Python 3.11, NumPy 2.4, Numba 0.68, JAX 0.10.
 
 Contents:
 
@@ -31,7 +31,7 @@ Each benchmark stresses something different:
 | Benchmark | Computation | What it stresses |
 |---|---|---|
 | Sum of squares | `sum(x[i]**2)`, 10^7 elements | a reduction: one pass over memory, one result |
-| Sine | `sin(x[i])`, 10^7 or 10^8 elements | an element-wise function, more costly than a multiplication |
+| Sine | `sin(x[i])`, 10^8 elements | an element-wise function, more costly than a multiplication |
 | Matrix product | `A @ B`, 1000 x 1000 | compute-bound: 2 x 10^9 operations on 16 MB of data |
 | Linear regression | 100 steps of gradient descent on `y = a x + b`, 10^4 to 10^7 points | a loop of small array operations, repeated |
 
@@ -87,8 +87,8 @@ def sum_of_squares_python(x):
 The inputs are converted with `x_numpy.tolist()`: a list of Python floats is faster to loop over
 than a NumPy array, whose elements would be converted to Python objects one by one at each access.
 
-**Results.** It is the slowest everywhere: 0.39 s for the sum of squares (33x NumPy), 8 s for the
-sine of 10^8 elements (7x), 52 s for the matrix product (10000x), 59 s for the regression on 10^7
+**Results.** It is the slowest everywhere: 0.40 s for the sum of squares (35x NumPy), 8.2 s for the
+sine of 10^8 elements (7x), 67 s for the matrix product (15000x), 59 s for the regression on 10^7
 points (17x). It is timed only once (`n_repeat=0`), since it does not get faster.
 
 **Use it for**: logic, small data, prototypes. **Never** for loops over large numerical arrays.
@@ -126,10 +126,10 @@ def grad_numpy(params, x, y):
 
 **Results.** NumPy is the reference of every table:
 
-- 11.7 ms for the sum of squares, 4.5 ms for the matrix product, 0.25 s for 100 regression steps
+- 11.4 ms for the sum of squares, 4.4 ms for the matrix product, 0.28 s for 100 regression steps
   on 10^6 points;
 - the matrix product is where it shines: BLAS is cache-blocked, vectorised and multithreaded,
-  100x faster than a naive compiled loop (Numba);
+  120x faster than a naive compiled loop (Numba);
 - its weak points are the temporaries (beaten by Numba and JAX JIT, which avoid them) and the single
   thread of the ufuncs (beaten by JAX on the sine).
 
@@ -179,7 +179,7 @@ def grad_numba_opt(params, x, y):
 
 **Pitfalls met.**
 
-- The first call includes compilation (0.25 to 2 s here): never time it as if it were the run time.
+- The first call includes compilation (0.3 to 1.3 s here): never time it as if it were the run time.
 - Passing Python lists instead of NumPy arrays makes Numba convert ("reflect") them at each call:
   slow, and deprecated. Pass arrays.
 - Every function called from a `@njit` function must itself be compiled by Numba (`model_numba`):
@@ -190,17 +190,17 @@ def grad_numba_opt(params, x, y):
 
 | | NumPy | Numba | Numba `parallel=True` |
 |---|---|---|---|
-| Sum of squares, 10^7 | 11.7 ms | 4.8 ms | - |
-| Sine, 10^8 | 1.11 s | 1.15 s | - |
-| Matrix product, 1000 x 1000 | 4.5 ms | 0.48 s | - |
-| Regression, 10^4 points | 1.5 ms | 0.40 ms | 6.5 ms |
-| Regression, 10^6 points | 0.25 s | 39 ms | 13 ms |
-| Regression, 10^7 points | 3.4 s | 0.61 s | 0.20 s |
+| Sum of squares, 10^7 | 11.4 ms | 5.0 ms | - |
+| Sine, 10^8 | 1.13 s | 1.16 s | - |
+| Matrix product, 1000 x 1000 | 4.4 ms | 0.53 s | - |
+| Regression, 10^4 points | 1.8 ms | 0.41 ms | 6.5 ms |
+| Regression, 10^6 points | 0.28 s | 40 ms | 13 ms |
+| Regression, 10^7 points | 3.5 s | 0.63 s | 0.21 s |
 
-- Faster than NumPy when NumPy needs temporaries: 2.4x on the sum of squares, 6x on the regression
+- Faster than NumPy when NumPy needs temporaries: 2.3x on the sum of squares, 6x to 7x on the regression
   (the gradient is computed in a single pass, without the arrays `error` and `error * x`).
 - Equal to NumPy on a single element-wise function (sine): both are one compiled loop.
-- 100x slower than NumPy on the matrix product: a naive triple loop cannot compete with BLAS (cache
+- 120x slower than NumPy on the matrix product: a naive triple loop cannot compete with BLAS (cache
   blocking, multithreading). Do not rewrite what a library already does well.
 - `parallel=True` pays off only on large data: 3x faster at 10^6 and 10^7 points, but 16x slower at
   10^4 points, where starting the threads costs more than the work.
@@ -269,36 +269,43 @@ def train_jax_jit(params, x, y, learning_rate, iterations):
 
 | | NumPy | JAX | JAX JIT |
 |---|---|---|---|
-| Sum of squares, 10^7 | 11.7 ms | 5.3 ms | 0.90 ms |
-| Sine, 10^8 | 1.11 s | 0.23 s | 0.23 s |
-| Matrix product, 1000 x 1000 | 4.5 ms | 3.8 ms | 3.8 ms |
+| Sum of squares, 10^7 | 11.4 ms | 5.6 ms | 0.77 ms |
+| Sine, 10^8 | 1.13 s | 0.24 s | 0.24 s |
+| Matrix product, 1000 x 1000 | 4.4 ms | 3.7 ms | 3.8 ms |
+| Regression, 10^4 points | 1.8 ms | 0.28 s | 0.40 ms |
+| Regression, 10^6 points | 0.28 s | 0.45 s | 43 ms |
+| Regression, 10^7 points | 3.5 s | 4.7 s | 0.79 s |
 
 - Faster than NumPy on element-wise work: XLA's CPU code is vectorised and multithreaded, NumPy's
   ufuncs are single-threaded (5x on the sine).
-- `jit` helps when there are several operations to fuse (13x NumPy on the sum of squares, against 2x
+- `jit` helps when there are several operations to fuse (15x NumPy on the sum of squares, against 2x
   without `jit`), and changes nothing for a single operation (sine, matrix product).
+- On the regression, `jit` + `fori_loop` turns 100 steps of ~10 dispatched operations into one
+  compiled program: 4x to 7x faster than NumPy, as fast as serial Numba up to 10^6 points, but 4x
+  slower than parallel Numba at 10^7 points. Without `jit`, JAX is slower than NumPy at every size.
 
 **Results on GPU.**
 
 | | NumPy | JAX GPU | JAX GPU JIT |
 |---|---|---|---|
-| Sum of squares, 10^7 | 11.5 ms | 0.75 ms | 0.26 ms |
-| Sine, 10^7 | 110 ms | 0.84 ms | 1.0 ms |
-| Matrix product, 1000 x 1000 | 4.4 ms | 3.8 ms | 3.8 ms |
-| Regression, 10^4 points | 1.5 ms | 0.32 s | 2.3 ms |
-| Regression, 10^7 points | 3.4 s | 0.44 s | 37 ms |
+| Sum of squares, 10^7 | 11.4 ms | 0.68 ms | 0.29 ms |
+| Sine, 10^8 | 1.13 s | 7.0 ms | 6.9 ms |
+| Matrix product, 1000 x 1000 | 4.4 ms | 3.6 ms | 3.7 ms |
+| Regression, 10^4 points | 1.8 ms | 0.33 s | 2.5 ms |
+| Regression, 10^6 points | 0.28 s | 0.35 s | 5.8 ms |
+| Regression, 10^7 points | 3.5 s | 0.45 s | 38 ms |
 
-- Element-wise work: 45x (sum of squares) to 130x (sine) faster than NumPy, with data already on the
+- Element-wise work: 40x (sum of squares) to 160x (sine) faster than NumPy, with data already on the
   GPU.
 - Matrix product: no gain. In float64 the RTX 4070 Ti (a consumer GPU) computes at 1/64 of its
   float32 rate, about as fast as the CPU's BLAS. Use float32, or a datacenter GPU, for this kind of
   work.
-- Regression without `jit`: ~0.3 s whatever the size, because each of the ~10 operations of each of
-  the 100 steps pays a dispatch cost. Slower than NumPy below 10^6 points.
+- Regression without `jit`: 0.33 to 0.45 s whatever the size, because each of the ~10 operations of
+  each of the 100 steps pays a dispatch cost. Slower than NumPy up to 10^6 points.
 - Regression with `jit` + `fori_loop`: the 100 steps run as one compiled program, 90x faster than
   NumPy at 10^7 points.
-- Small data (10^4 points): the GPU is slower than Numba on the CPU (2.3 ms against 0.40 ms), launch
-  costs dominate.
+- Small data (10^4 points): the GPU is slower than Numba and JAX JIT on the CPU (2.5 ms against
+  0.40 ms), launch costs dominate.
 
 **Strengths**: NumPy-like code, the same code on CPU, GPU and TPU, automatic differentiation, fusion
 by `jit`. **Weaknesses**: compilation time (10 to 160 ms here), functional style (no in-place
@@ -325,17 +332,17 @@ keep in mind.
 
 | | Python | Numba | Numba parallel | JAX | JAX JIT | JAX GPU JIT |
 |---|---|---|---|---|---|---|
-| Sum of squares, 10^7 | 0.03 | 2.4 | - | 2.2 | 13 | 44 |
-| Sine, 10^8 (GPU: 10^7) | 0.14 | 1.0 | - | 4.8 | 4.8 | 110 |
-| Matrix product, 1000 x 1000 | 0.0001 | 0.01 | - | 1.2 | 1.2 | 1.2 |
-| Regression, 10^7 points | 0.06 | 5.6 | 17 | 0.7 | - | 92 |
+| Sum of squares, 10^7 | 0.03 | 2.3 | - | 2.0 | 15 | 40 |
+| Sine, 10^8 | 0.14 | 1.0 | - | 4.7 | 4.7 | 160 |
+| Matrix product, 1000 x 1000 | 0.00007 | 0.008 | - | 1.2 | 1.2 | 1.2 |
+| Regression, 10^7 points | 0.06 | 5.6 | 17 | 0.7 | 4.4 | 92 |
 
 What the table says:
 
-1. **Leave the interpreter.** Any of the three libraries is 7x to 10000x faster than Python loops.
+1. **Leave the interpreter.** Any of the three libraries is 7x to 15000x faster than Python loops.
 2. **Avoid temporaries when there are several operations.** Numba (one loop) and JAX `jit`
    (fusion) beat NumPy exactly where NumPy chains operations.
-3. **Use the specialised library for standard operations.** BLAS (NumPy, JAX) is 100x faster than a
+3. **Use the specialised library for standard operations.** BLAS (NumPy, JAX) is 120x faster than a
    hand-written compiled loop for the matrix product.
 4. **The GPU wins on large element-wise work with data already on it**, not on float64 matrix
    products on a consumer card, and not on small data.
@@ -351,7 +358,7 @@ What the table says:
 | Linear algebra (products, solvers, decompositions) | NumPy (BLAS / LAPACK) | optimised libraries |
 | An algorithm naturally written as a loop (dependencies, conditions) | Numba | compiled loops, minimal changes |
 | A chain of array operations called many times | JAX with `jit` (or Numba) | fusion, no temporaries |
-| Large element-wise work, a GPU available | JAX on GPU | 45x to 130x here |
+| Large element-wise work, a GPU available | JAX on GPU | 40x to 160x here |
 | Optimisation, fitting, machine learning: you need gradients | JAX | `grad` |
 | Small data (here 10^4 points) | NumPy or Numba, single-threaded | thread and GPU overheads dominate |
 | Logic, glue code, small lists | pure Python | readability |
@@ -385,8 +392,6 @@ The first versions of these notebooks gave misleading results. The fixes are now
   `sycl` versions (transfers included at every call), and the same as here for `cuda_resident` and
   `sycl_resident`: compare JAX on GPU with the resident versions only. See
   [`../../Benchmark_Cpp/Docs/frameworks.md`](../../Benchmark_Cpp/Docs/frameworks.md).
-- **No JAX CPU JIT in the linear regression.** The notebook times JAX on CPU without `jit` and on
-  GPU with `jit`, but not JAX on CPU with `jit`.
 - **Default settings.** Thread counts, BLAS library, XLA flags and Numba options were not tuned.
 - **One machine, one GPU.** A datacenter GPU (good float64) or another CPU would change the matrix
   product results the most.

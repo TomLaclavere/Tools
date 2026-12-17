@@ -1,71 +1,603 @@
 {
  "context": {
-  "date": "2026-12-14",
-  "config": "numpy",
-  "note": "medians recovered from hadamard_summary.csv (timed by the former plot_results.py)"
+  "date": "2026-12-17T20:23:31+01:00",
+  "numpy_version": "2.4.6",
+  "config": "numpy"
  },
  "benchmarks": [
   {
    "run_name": "numpy/1024",
    "run_type": "iteration",
    "repetition_index": 0,
-   "real_time": 6.758917562456982e-07,
+   "real_time": 3.4335135689525163e-07,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/1024",
+   "run_type": "iteration",
+   "repetition_index": 1,
+   "real_time": 3.3024045056752866e-07,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/1024",
+   "run_type": "iteration",
+   "repetition_index": 2,
+   "real_time": 3.302446493315482e-07,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/1024",
+   "run_type": "iteration",
+   "repetition_index": 3,
+   "real_time": 3.2924045057174157e-07,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/1024",
+   "run_type": "iteration",
+   "repetition_index": 4,
+   "real_time": 3.2792135177525185e-07,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/2048",
+   "run_type": "iteration",
+   "repetition_index": 0,
+   "real_time": 8.590473166978423e-07,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/2048",
+   "run_type": "iteration",
+   "repetition_index": 1,
+   "real_time": 8.54016796431666e-07,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/2048",
+   "run_type": "iteration",
+   "repetition_index": 2,
+   "real_time": 8.517132322749987e-07,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/2048",
+   "run_type": "iteration",
+   "repetition_index": 3,
+   "real_time": 8.528748462854055e-07,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/2048",
+   "run_type": "iteration",
+   "repetition_index": 4,
+   "real_time": 8.516212617191065e-07,
    "time_unit": "s"
   },
   {
    "run_name": "numpy/4096",
    "run_type": "iteration",
    "repetition_index": 0,
-   "real_time": 1.5029311758226987e-06,
+   "real_time": 1.5611671447121849e-06,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/4096",
+   "run_type": "iteration",
+   "repetition_index": 1,
+   "real_time": 1.5597414992853562e-06,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/4096",
+   "run_type": "iteration",
+   "repetition_index": 2,
+   "real_time": 1.5563367471861823e-06,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/4096",
+   "run_type": "iteration",
+   "repetition_index": 3,
+   "real_time": 1.5626263825735964e-06,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/4096",
+   "run_type": "iteration",
+   "repetition_index": 4,
+   "real_time": 1.557839409786841e-06,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/8192",
+   "run_type": "iteration",
+   "repetition_index": 0,
+   "real_time": 2.942050819225098e-06,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/8192",
+   "run_type": "iteration",
+   "repetition_index": 1,
+   "real_time": 2.9397991802099687e-06,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/8192",
+   "run_type": "iteration",
+   "repetition_index": 2,
+   "real_time": 2.9377795085640145e-06,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/8192",
+   "run_type": "iteration",
+   "repetition_index": 3,
+   "real_time": 2.954972951258361e-06,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/8192",
+   "run_type": "iteration",
+   "repetition_index": 4,
+   "real_time": 2.9400081970021856e-06,
    "time_unit": "s"
   },
   {
    "run_name": "numpy/16384",
    "run_type": "iteration",
    "repetition_index": 0,
-   "real_time": 4.995003278278001e-06,
+   "real_time": 5.240870492254216e-06,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/16384",
+   "run_type": "iteration",
+   "repetition_index": 1,
+   "real_time": 5.231308197656543e-06,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/16384",
+   "run_type": "iteration",
+   "repetition_index": 2,
+   "real_time": 5.228327868504404e-06,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/16384",
+   "run_type": "iteration",
+   "repetition_index": 3,
+   "real_time": 5.230900000033664e-06,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/16384",
+   "run_type": "iteration",
+   "repetition_index": 4,
+   "real_time": 5.229516393198731e-06,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/32768",
+   "run_type": "iteration",
+   "repetition_index": 0,
+   "real_time": 1.0120524589705174e-05,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/32768",
+   "run_type": "iteration",
+   "repetition_index": 1,
+   "real_time": 1.013423278906333e-05,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/32768",
+   "run_type": "iteration",
+   "repetition_index": 2,
+   "real_time": 1.0137672131245605e-05,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/32768",
+   "run_type": "iteration",
+   "repetition_index": 3,
+   "real_time": 1.0104311474949145e-05,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/32768",
+   "run_type": "iteration",
+   "repetition_index": 4,
+   "real_time": 1.0100944263151595e-05,
    "time_unit": "s"
   },
   {
    "run_name": "numpy/65536",
    "run_type": "iteration",
    "repetition_index": 0,
-   "real_time": 2.0578013157702164e-05,
+   "real_time": 2.0636631581127357e-05,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/65536",
+   "run_type": "iteration",
+   "repetition_index": 1,
+   "real_time": 2.057701316229405e-05,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/65536",
+   "run_type": "iteration",
+   "repetition_index": 2,
+   "real_time": 2.0602072368092195e-05,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/65536",
+   "run_type": "iteration",
+   "repetition_index": 3,
+   "real_time": 2.0604250003567647e-05,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/65536",
+   "run_type": "iteration",
+   "repetition_index": 4,
+   "real_time": 2.0601723684577384e-05,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/131072",
+   "run_type": "iteration",
+   "repetition_index": 0,
+   "real_time": 4.9838526317551824e-05,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/131072",
+   "run_type": "iteration",
+   "repetition_index": 1,
+   "real_time": 4.9584276319747965e-05,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/131072",
+   "run_type": "iteration",
+   "repetition_index": 2,
+   "real_time": 4.9814394742497825e-05,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/131072",
+   "run_type": "iteration",
+   "repetition_index": 3,
+   "real_time": 4.95935131599062e-05,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/131072",
+   "run_type": "iteration",
+   "repetition_index": 4,
+   "real_time": 4.9739460528622947e-05,
    "time_unit": "s"
   },
   {
    "run_name": "numpy/262144",
    "run_type": "iteration",
    "repetition_index": 0,
-   "real_time": 9.936155263283964e-05,
+   "real_time": 0.00010168323684698215,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/262144",
+   "run_type": "iteration",
+   "repetition_index": 1,
+   "real_time": 0.00010148442104189981,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/262144",
+   "run_type": "iteration",
+   "repetition_index": 2,
+   "real_time": 0.000101414921046901,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/262144",
+   "run_type": "iteration",
+   "repetition_index": 3,
+   "real_time": 0.00010146844737104594,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/262144",
+   "run_type": "iteration",
+   "repetition_index": 4,
+   "real_time": 0.00010137121054006122,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/524288",
+   "run_type": "iteration",
+   "repetition_index": 0,
+   "real_time": 0.0002021811052672044,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/524288",
+   "run_type": "iteration",
+   "repetition_index": 1,
+   "real_time": 0.00020124431576780473,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/524288",
+   "run_type": "iteration",
+   "repetition_index": 2,
+   "real_time": 0.00020108157892345364,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/524288",
+   "run_type": "iteration",
+   "repetition_index": 3,
+   "real_time": 0.00020114605266778534,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/524288",
+   "run_type": "iteration",
+   "repetition_index": 4,
+   "real_time": 0.00020090684206240295,
    "time_unit": "s"
   },
   {
    "run_name": "numpy/1048576",
    "run_type": "iteration",
    "repetition_index": 0,
-   "real_time": 0.00043062599999959476,
+   "real_time": 0.0005440237777697297,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/1048576",
+   "run_type": "iteration",
+   "repetition_index": 1,
+   "real_time": 0.0005231354443822056,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/1048576",
+   "run_type": "iteration",
+   "repetition_index": 2,
+   "real_time": 0.000516508000045077,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/1048576",
+   "run_type": "iteration",
+   "repetition_index": 3,
+   "real_time": 0.0005195472222112585,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/1048576",
+   "run_type": "iteration",
+   "repetition_index": 4,
+   "real_time": 0.0005231277778471445,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/2097152",
+   "run_type": "iteration",
+   "repetition_index": 0,
+   "real_time": 0.0012961667500803742,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/2097152",
+   "run_type": "iteration",
+   "repetition_index": 1,
+   "real_time": 0.0012925817500217818,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/2097152",
+   "run_type": "iteration",
+   "repetition_index": 2,
+   "real_time": 0.001276769749892992,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/2097152",
+   "run_type": "iteration",
+   "repetition_index": 3,
+   "real_time": 0.0012650202500026353,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/2097152",
+   "run_type": "iteration",
+   "repetition_index": 4,
+   "real_time": 0.0012800542499462608,
    "time_unit": "s"
   },
   {
    "run_name": "numpy/4194304",
    "run_type": "iteration",
    "repetition_index": 0,
-   "real_time": 0.002862870499939163,
+   "real_time": 0.0028473464999478892,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/4194304",
+   "run_type": "iteration",
+   "repetition_index": 1,
+   "real_time": 0.002827877499839815,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/4194304",
+   "run_type": "iteration",
+   "repetition_index": 2,
+   "real_time": 0.0028275320000830106,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/4194304",
+   "run_type": "iteration",
+   "repetition_index": 3,
+   "real_time": 0.0028175090001241188,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/4194304",
+   "run_type": "iteration",
+   "repetition_index": 4,
+   "real_time": 0.002814021000176581,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/8388608",
+   "run_type": "iteration",
+   "repetition_index": 0,
+   "real_time": 0.006074871000237181,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/8388608",
+   "run_type": "iteration",
+   "repetition_index": 1,
+   "real_time": 0.006103603999690677,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/8388608",
+   "run_type": "iteration",
+   "repetition_index": 2,
+   "real_time": 0.0061097080006220494,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/8388608",
+   "run_type": "iteration",
+   "repetition_index": 3,
+   "real_time": 0.0061128249999455875,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/8388608",
+   "run_type": "iteration",
+   "repetition_index": 4,
+   "real_time": 0.006107842999881541,
    "time_unit": "s"
   },
   {
    "run_name": "numpy/16777216",
    "run_type": "iteration",
    "repetition_index": 0,
-   "real_time": 0.012382684999920457,
+   "real_time": 0.012375142999189848,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/16777216",
+   "run_type": "iteration",
+   "repetition_index": 1,
+   "real_time": 0.012344284999926458,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/16777216",
+   "run_type": "iteration",
+   "repetition_index": 2,
+   "real_time": 0.012327821000326367,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/16777216",
+   "run_type": "iteration",
+   "repetition_index": 3,
+   "real_time": 0.012344074999418808,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/16777216",
+   "run_type": "iteration",
+   "repetition_index": 4,
+   "real_time": 0.01234990899956756,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/33554432",
+   "run_type": "iteration",
+   "repetition_index": 0,
+   "real_time": 0.024860595000063768,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/33554432",
+   "run_type": "iteration",
+   "repetition_index": 1,
+   "real_time": 0.024832818999129813,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/33554432",
+   "run_type": "iteration",
+   "repetition_index": 2,
+   "real_time": 0.024819177999233943,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/33554432",
+   "run_type": "iteration",
+   "repetition_index": 3,
+   "real_time": 0.02476986300007411,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/33554432",
+   "run_type": "iteration",
+   "repetition_index": 4,
+   "real_time": 0.024777520000498043,
    "time_unit": "s"
   },
   {
    "run_name": "numpy/67108864",
    "run_type": "iteration",
    "repetition_index": 0,
-   "real_time": 0.04963232299996889,
+   "real_time": 0.04958438700032275,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/67108864",
+   "run_type": "iteration",
+   "repetition_index": 1,
+   "real_time": 0.04953682799987291,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/67108864",
+   "run_type": "iteration",
+   "repetition_index": 2,
+   "real_time": 0.04954296500000055,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/67108864",
+   "run_type": "iteration",
+   "repetition_index": 3,
+   "real_time": 0.0495344760001899,
+   "time_unit": "s"
+  },
+  {
+   "run_name": "numpy/67108864",
+   "run_type": "iteration",
+   "repetition_index": 4,
+   "real_time": 0.049480162999316235,
    "time_unit": "s"
   }
  ]

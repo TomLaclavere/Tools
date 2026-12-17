@@ -91,7 +91,7 @@ def machine_name():
     )
     lines = out.stdout.splitlines()
     model = lines[0] if lines else platform.processor()  # e.g. Windows: less precise
-    model = re.sub(r"\((R|TM)\)| @.*| (CPU|Processor)| [0-9]+-Core", "", model)
+    model = re.sub(r"^[0-9]+th Gen |\((R|TM)\)| @.*| (CPU|Processor)| [0-9]+-Core", "", model)
     return "_".join(model.split()) or "unknown-machine"
 
 

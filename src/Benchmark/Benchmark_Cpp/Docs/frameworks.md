@@ -10,9 +10,8 @@ about 70 GB/s of RAM bandwidth) with an NVIDIA RTX 4070 Ti. A few experiments th
 CSV (thread counts, TBB partitioners, StarPU worker counts) were run on a laptop with an Intel
 Core Ultra 5 325 (4 P-cores + 4 E-cores): they are marked "laptop".
 
-These results were measured on December 14 with the previous procedure (see the README): sizes with
-a factor 4, GPU versions with transfers only. The resident GPU variants and the core-budget runs
-have no results yet.
+These results were measured on December 17, 2026 with the current procedure (see the README): sizes
+with a factor 2, GPU versions with transfers and resident, core-budget runs, StarPU on CPU + GPU.
 
 Contents:
 
@@ -130,11 +129,14 @@ g++ -O3 -march=native -Iinclude -fopt-info-vec -c src/hadamard_sequential.cpp -o
 
 | n | `-O0` | `-O2` | `-O3` | `-O3 -march=native` |
 |---|---|---|---|---|
-| 2^10 (L1) | 1.00 us | 0.11 us | 0.11 us | 0.06 us (395 GB/s) |
-| 2^20 (L3) | 1907 us | 1790 us | 1788 us | 1016 us |
+| 2^10 (L1) | 0.87 us | 0.11 us | 0.11 us | 0.10 us (257 GB/s; 381 GB/s at 2^11) |
+| 2^20 (L3) | 1880 us | 1790 us | 1740 us | 997 us |
 | 2^26 (RAM) | 69 ms (23 GB/s) | 48 ms (34 GB/s) | 48 ms | 50 ms |
 
-- In cache, the flags matter a lot: `-O2` is 9x faster than `-O0`, AVX2 doubles it again.
+- In cache, the flags matter a lot: `-O2` is up to 8.6x faster than `-O0`; AVX2 adds 1.1x to 1.6x
+  in L1 only.
+- From 2^19 to 2^21 the `-O2` / `-O3` loop is anomalously slow (13 to 20 GB/s, below its main-memory
+  speed), `-march=native` less so (22 to 32 GB/s); not explained (see the README).
 - In main memory, they barely matter: one core cannot pull more than ~34 GB/s, however fast it
   computes. To go further, several cores must read memory at the same time: the next sections.
 
@@ -176,17 +178,22 @@ for (std::size_t idx = 0; idx < n; idx++)
 
 | n | sequential | OpenMP |
 |---|---|---|
-| 2^10 | 0.06 us | 14.5 us |
-| 2^18 | 93 us | 24.5 us (257 GB/s) |
-| 2^26 | 50 ms | 23 ms (69 GB/s) |
+| n | sequential | OpenMP, 24 threads | OpenMP, 8 P-cores |
+|---|---|---|---|
+| 2^10 | 0.10 us | 16.2 us | 4.4 us |
+| 2^18 | 90 us | 37.0 us (170 GB/s) | 12.9 us (487 GB/s) |
+| 2^26 | 50 ms | 24.5 ms (66 GB/s) | 22.0 ms (73 GB/s) |
 
-- Overhead: waking and joining 24 threads costs ~15 us per call. Below ~2^18 elements, the
-  sequential loop is faster.
-- At 2^18, each thread's share fits in its own L2: the aggregated cache bandwidth gives 257 GB/s
-  (laptop: speed-up of 7.5x with 4 threads, more than the thread count, for the same reason).
+- Overhead: waking and joining 24 threads costs ~16 us per call, 8 threads ~4.4 us. Below ~2^17
+  elements (2^16 on the 8 P-cores), the sequential loop is faster.
+- At 2^18, each thread's share fits in its own L2: the aggregated cache bandwidth reaches 487 GB/s on
+  the 8 P-cores (laptop: speed-up of 7.5x with 4 threads, more than the thread count, for the same
+  reason).
 - In main memory, about 2x the sequential version: the RAM is saturated, more threads do not help
   (laptop: 4 threads already reach the ~60 GB/s limit).
-- On a hybrid CPU, `static` makes every thread wait for the slowest one (an E-core).
+- On a hybrid CPU, `static` makes every thread wait for the slowest one: adding the 8 E-cores to the
+  8 P-cores halves the cache bandwidth (221 GB/s at 2^18) and lowers the RAM bandwidth (63 GB/s),
+  and the 24 threads of the default setting are worse still (`run_core_budget.sh`, see the README).
 
 **Strengths**: one line on an existing loop, standard, supported by every major compiler, no extra
 dependency with GCC. **Weaknesses**: built for loops; irregular or nested work is harder;
@@ -248,16 +255,19 @@ tbb::parallel_for(tbb::blocked_range<std::size_t>(0, n),
   from calling the function repeatedly on the same arrays, which is what a benchmark does; a single
   call would not benefit. The committed version keeps the default `auto`.
 
-**Results** (i7-13700F, `auto`).
+**Results** (i7-13700F, `auto`, 24 threads).
 
 | n | sequential | TBB |
 |---|---|---|
-| 2^10 | 0.06 us | 6.6 us |
-| 2^18 | 93 us | 21.8 us (289 GB/s, best of all) |
-| 2^26 | 50 ms | 23 ms (70 GB/s) |
+| 2^10 | 0.10 us | 7.0 us |
+| 2^18 | 90 us | 27.0 us (233 GB/s) |
+| 2^26 | 50 ms | 23.1 ms (70 GB/s) |
 
-- Overhead ~7 us, half of OpenMP's here: TBB beats sequential from 2^16 elements.
+- Overhead ~7 us, less than half of OpenMP's with 24 threads: TBB beats sequential from 2^17 elements.
 - Same RAM limit as OpenMP at large n.
+- Insensitive to the core set: 229 to 242 GB/s in cache and 70 to 77 GB/s in RAM on the 8 P-cores,
+  the 16 cores or the 24 threads, where OpenMP ranges from 170 to 487 GB/s. Work stealing absorbs the
+  P-core / E-core difference.
 
 **Strengths**: pure C++ library (any compiler), adapts to uneven loads and hybrid CPUs, composes well
 (nested `parallel_for` do not oversubscribe the machine), rich set of algorithms. **Weaknesses**: an
@@ -316,6 +326,8 @@ unregister a, b, c        -> gives the arrays back
 | Time at n = 2^10 | 9.8 us | 16 us | 29 us | 69 us | ~500 us |
 
   Use one worker less than the number of cores (`STARPU_NCPU=15` on the i7, 7 on the laptop).
+- A StarPU built with CUDA starts a CUDA worker by default, which also takes a core:
+  `STARPU_NCUDA=0` for CPU-only runs.
 - Because the workers spin during the whole run, a sequential loop measured in the same process is
   3x slower. This is why the parallel executables no longer measure the sequential version: the
   reference comes from the `bench_O*` executables only.
@@ -324,14 +336,29 @@ unregister a, b, c        -> gives the arrays back
 
 | n | sequential | StarPU |
 |---|---|---|
-| 2^10 | 0.06 us | 91 us |
-| 2^18 | 93 us | 91 us |
-| 2^20 | 1016 us | 202 us |
-| 2^26 | 50 ms | 22 ms (73 GB/s, best of all) |
+| 2^10 | 0.10 us | 118 us |
+| 2^18 | 90 us | 131 us |
+| 2^20 | 997 us | 243 us |
+| 2^26 | 50 ms | 22.5 ms (72 GB/s) |
 
-- Overhead ~90 us per call: 3 registrations, 3 partitions, 15 tasks, the scheduler, 3
-  unpartitions, 3 unregistrations. StarPU only beats the sequential loop from 2^20 elements.
+- Overhead ~120 us per call: 3 registrations, 3 partitions, 15 tasks, the scheduler, 3
+  unpartitions, 3 unregistrations. StarPU only beats the sequential loop from 2^19 elements.
+  (~90 us on December 14, with StarPU built without CUDA; not investigated.)
 - At large n it saturates memory like OpenMP and TBB.
+
+**CPU + GPU** (`bench_starpu_cuda`, `dmda` scheduler, data on the host):
+
+| n | CPU workers only (15) | GPU worker only | both (14 CPU + 1 GPU) |
+|---|---|---|---|
+| 2^10 | 180 us | 31 us | 183 us |
+| 2^20 | 290 us | 1370 us | 293 us |
+| 2^26 | 23.2 ms (69 GB/s) | 99 ms (16 GB/s) | 43.8 ms (37 GB/s) |
+
+- The GPU worker alone is limited by PCIe: StarPU copies each chunk to the GPU and `c` back at
+  each call, as the CUDA version with transfers does (16 against 13 GB/s).
+- Both together are 2x slower than the CPU workers alone at 2^26: the scheduler gives chunks to the
+  GPU, whose transfers cost more than the computation they save. CPU + GPU pays off when tasks carry
+  more computation per byte, or when data stays on the GPU across tasks.
 
 **Strengths**: one program for CPUs and GPUs together, automatic data transfers and dependencies,
 choice of schedulers (`STARPU_SCHED`), performance models, traces for analysis. Its value appears
@@ -376,20 +403,25 @@ sycl::free(d_a, q);                               // same for d_b, d_c
 
 **Pitfalls met.**
 
-- On the i7-13700F there is no integrated GPU and no NVIDIA plugin was installed: SYCL ran on the
-  CPU through OpenCL. The allocations and copies, useless on a CPU, are still done.
+- On the i7-13700F there is no integrated GPU, and Codeplay's NVIDIA plugin is no longer distributed
+  as a binary for recent oneAPI versions (since 2025.3 the CUDA adapter comes as source code with the
+  open-source compiler): SYCL ran on the CPU through OpenCL. In the version with transfers, the
+  allocations and copies, useless on a CPU, are still done.
 - Many Intel integrated GPUs have no native double precision: a `double` kernel may fail there.
 
 **Results** (on the CPU).
 
-| n | sequential | SYCL |
-|---|---|---|
-| 2^10 | 0.06 us | 77 us |
-| 2^26 | 50 ms | 97 ms (17 GB/s) |
+| n | sequential | SYCL, with transfers | SYCL, resident |
+|---|---|---|---|
+| 2^10 | 0.10 us | 87 us | 18 us |
+| 2^18 | 90 us | 1650 us | 45 us (140 GB/s) |
+| 2^26 | 50 ms | 100 ms (16 GB/s) | 24 ms (67 GB/s) |
 
-- Overhead ~77 us per call (allocations, copies, kernel launch through OpenCL).
-- Slower than one core at every size, because each call copies `a` and `b` and then `c` again.
-- This says nothing about SYCL on a GPU: it measures SYCL used as a CPU backend with GPU-style code.
+- With transfers: overhead ~87 us per call (allocations, copies, kernel launch through OpenCL), and
+  slower than one core at every size, because each call copies `a` and `b` and then `c` again.
+- Resident: a CPU backend like the others, overhead ~18 us, faster than sequential from 2^17,
+  67 GB/s in RAM.
+- On a GPU, see the laptop results in the README (SYCL on an integrated Intel GPU).
 
 **Strengths**: standard C++, one source for CPUs and GPUs of several vendors, no vendor lock-in.
 **Weaknesses**: needs a dedicated compiler, performance depends on the backend and plugins, and a
@@ -432,23 +464,24 @@ Every call is checked by the `CUDA_CHECK` macro: CUDA errors are silent otherwis
 
 **Results** (RTX 4070 Ti, transfers included).
 
-| n | sequential (CPU) | CUDA |
-|---|---|---|
-| 2^10 | 0.06 us | 64 us |
-| 2^20 | 1016 us | 1834 us |
-| 2^26 | 50 ms | 119 ms (14 GB/s) |
+| n | sequential (CPU) | CUDA, with transfers | CUDA, resident |
+|---|---|---|---|
+| 2^10 | 0.10 us | 67 us | 4.0 us |
+| 2^20 | 997 us | 1890 us | 11.1 us (2.3 TB/s) |
+| 2^26 | 50 ms | 121 ms (13 GB/s) | 3.9 ms (416 GB/s) |
 
-- Slower than one CPU core at **every** size: each call moves 3 x n doubles over PCIe (~14 GB/s
-  effective here) and allocates GPU memory.
-- The kernel itself is not the problem. The RTX 4070 Ti memory delivers ~500 GB/s, so the
-  multiplication alone on 2^26 elements should take ~3 ms (an estimate, not measured here): the
-  transfers take the remaining ~115 ms.
+- With transfers, slower than one CPU core at **every** size: each call moves 3 x n doubles over
+  PCIe (~13 GB/s effective here) and allocates GPU memory.
+- The kernel itself is not the problem. Resident, the multiplication on 2^26 elements takes 3.9 ms
+  (416 GB/s, ~80% of the ~500 GB/s of the RTX 4070 Ti memory): the transfers and allocations take
+  the remaining ~117 ms. Up to 2^20 the 3 arrays fit in the 48 MB of L2 of the GPU: 2.3 TB/s.
+- Resident, the GPU is faster than the sequential version from 2^15 elements, with ~4 us per call.
 - Lesson: a GPU pays off when data **stays on the GPU** across many operations, or when each byte
   carries a lot of computation (matrix products, stencils). Not for one multiplication per element
   on data that lives on the host.
 - The `cuda_resident` variant measures exactly that case: `a` and `b` are copied once, outside the
   timing, and only the kernel is timed (`cudaDeviceSynchronize` after the launch, since the launch is
-  asynchronous). `sycl_resident` does the same with SYCL. No result yet: rerun on the GPU machine.
+  asynchronous). `sycl_resident` does the same with SYCL.
 
 **Strengths**: the most mature GPU ecosystem (cuBLAS, cuFFT, profilers), full control over the
 hardware, best performance on NVIDIA GPUs. **Weaknesses**: NVIDIA only, explicit memory management,
@@ -464,14 +497,14 @@ operations ("ufuncs") are compiled C loops with SIMD dispatch for the running CP
 
 | n | best sequential C | NumPy |
 |---|---|---|
-| 2^10 | 0.06 us | 0.68 us |
-| 2^20 | 1016 us | 431 us |
+| 2^10 | 0.10 us | 0.33 us |
+| 2^20 | 997 us | 523 us |
 | 2^26 | 48 ms | 50 ms (33 GB/s) |
 
-- Small arrays: ~0.6 us of Python call overhead.
+- Small arrays: ~0.3 us of Python call overhead.
 - Large arrays: as fast as C, since both are limited by memory.
-- At 2^20 NumPy is 2.4x faster than the `-O2` / `-O3` C loop, which is anomalously slow at this size
-  only (slower than in main memory). Huge pages and array alignment were tested on a laptop without
+- From 2^19 to 2^21 NumPy is 1.8x to 3.3x faster than the C loops, which are anomalously slow there
+  (slower than in main memory). Huge pages and array alignment were tested on a laptop without
   effect; the cause is not known (see the README).
 - See [`../../Benchmark_Python/Docs/frameworks.md`](../../Benchmark_Python/Docs/frameworks.md) for
   NumPy, Numba and JAX in detail.
@@ -497,26 +530,31 @@ operations ("ufuncs") are compiled C loops with SIMD dispatch for the running CP
 
 | | Time at 2^10 (overhead) | Faster than sequential from | Best bandwidth | Bandwidth at 2^26 |
 |---|---|---|---|---|
-| sequential `-O3 -march=native` | 0.06 us | - | 395 GB/s (L1) | 32 GB/s |
-| OpenMP | 14.5 us | 2^18 | 257 GB/s (2^18) | 69 GB/s |
-| oneTBB | 6.6 us | 2^16 | 289 GB/s (2^18) | 70 GB/s |
-| StarPU | 91 us | 2^20 | 124 GB/s (2^20) | 73 GB/s |
-| SYCL (CPU) | 77 us | never | 17 GB/s | 17 GB/s |
-| CUDA (with transfers) | 64 us | never | 14 GB/s | 14 GB/s |
-| NumPy | 0.68 us | - | 79 GB/s (2^14) | 33 GB/s |
+| sequential `-O3 -march=native` | 0.10 us | - | 381 GB/s (L1, 2^11) | 32 GB/s |
+| OpenMP, 24 threads | 16.2 us | 2^17 | 170 GB/s (2^18) | 66 GB/s |
+| OpenMP, 8 P-cores | 4.4 us | 2^16 | 487 GB/s (2^18) | 73 GB/s |
+| oneTBB | 7.0 us | 2^17 | 238 GB/s (2^20) | 70 GB/s |
+| StarPU (15 workers) | 118 us | 2^19 | 105 GB/s (2^21) | 72 GB/s |
+| StarPU, CPU + GPU | 183 us | 2^19 | 98 GB/s (2^21) | 37 GB/s |
+| SYCL (CPU), with transfers | 87 us | never | 16 GB/s | 16 GB/s |
+| SYCL (CPU), resident | 18 us | 2^17 | 219 GB/s (2^20) | 67 GB/s |
+| CUDA, with transfers | 67 us | never | 13 GB/s | 13 GB/s |
+| CUDA, resident | 4.0 us | 2^15 | 2259 GB/s (2^20, GPU L2) | 416 GB/s |
+| NumPy | 0.33 us | - | 78 GB/s (2^15) | 33 GB/s |
 
 What the table says:
 
-1. **There is a size below which parallelism loses.** The overhead (7 to 90 us) must be small
-   compared to the work. For 2^10 elements the work is 0.06 us: any framework is 100 to 1500 times
+1. **There is a size below which parallelism loses.** The overhead (4 to 180 us) must be small
+   compared to the work. For 2^10 elements the work is 0.1 us: any framework is 40 to 1900 times
    slower than a plain loop.
 2. **The best speed-ups are in the caches, not in RAM.** When each core's share fits in its L2,
-   the cores add up their cache bandwidths (up to 289 GB/s). In RAM, all CPU frameworks hit the same
+   the cores add up their cache bandwidths (up to 487 GB/s). In RAM, all CPU frameworks hit the same
    ~70 GB/s wall, 2x one core.
 3. **The CPU frameworks converge at large n.** OpenMP, TBB and StarPU are within 10% at 2^26: the
    choice between them is about overhead, ease of use and the kind of program, not peak speed.
-4. **GPU code with host data is a transfer benchmark.** CUDA and SYCL here measure PCIe and
-   allocations, not the GPU.
+4. **GPU code with host data is a transfer benchmark.** CUDA and SYCL with transfers, and StarPU's
+   GPU worker, measure PCIe and allocations. With data resident on the GPU, its memory gives 6x the
+   CPU's RAM bandwidth.
 
 ---
 
@@ -539,12 +577,13 @@ What the table says:
 - **One operation, memory-bound.** A compute-bound kernel (matrix product, many operations per
   element) would show very different differences, especially for GPUs.
 - **GPU timings with transfers** include allocations and copies at every call. The resident variants
-  (`cuda_resident`, `sycl_resident`) time the kernel only; they have not been run yet.
-- **SYCL did not run on a GPU.** Its numbers are those of SYCL on a CPU. The device is now recorded in
-  the JSON output, and `ONEAPI_DEVICE_SELECTOR` chooses it (see the README).
+  (`cuda_resident`, `sycl_resident`) time the kernel only.
+- **SYCL did not run on the NVIDIA GPU** (no binary plugin): on the i7 its numbers are those of SYCL on
+  a CPU; on the laptop it also ran on the integrated Intel GPU. The device is recorded in the JSON
+  output, and `ONEAPI_DEVICE_SELECTOR` chooses it (see the README).
 - **Different resources in the main procedure.** OpenMP and TBB use 24 threads, StarPU 15 workers.
-  `run_core_budget.sh` runs them on the same core sets.
+  `run_core_budget.sh` runs them on the same core sets (results in the README).
 - **Default settings.** No thread pinning (`OMP_PROC_BIND`), default schedules, default StarPU
   scheduler, one chunk per worker: each framework could be tuned further.
-- **One machine.** Overheads and cache effects depend on the core count, the cache sizes and the
-  P-core / E-core mix; the laptop experiments show the same trends with different values.
+- **Two machines.** Overheads and cache effects depend on the core count, the cache sizes and the
+  P-core / E-core mix; the laptop results (README) show the same trends with different values.

@@ -15,7 +15,7 @@ between results. Details and numbers: [frameworks.md](frameworks.md).
 ## The differences that explain the gaps
 
 **1. Interpreter or compiled code.**
-Pure Python pays for type checks and object handling at every element: 7x to 10000x slower than
+Pure Python pays for type checks and object handling at every element: 7x to 15000x slower than
 the others. The three libraries all run compiled loops.
 
 **2. One pass or several (temporary arrays).**
@@ -26,7 +26,7 @@ squares and linear regression.
 
 **3. Specialised library or hand-written loop.**
 For the matrix product NumPy and JAX call an optimised BLAS (blocking, SIMD, many threads). A
-Numba triple loop cannot compete: about 100x slower.
+Numba triple loop cannot compete: about 120x slower.
 
 **4. One core or many.**
 NumPy element-wise operations use one core. Numba uses many only with `parallel=True` and `prange`.
@@ -38,7 +38,7 @@ JAX pays a dispatch cost for each operation, which is why plain JAX can be slowe
 small operations.
 
 **6. CPU or GPU.**
-JAX can run on the GPU: large element-wise work gains 40x to 110x when the data is already there,
+JAX can run on the GPU: large element-wise work gains 40x to 160x when the data is already there,
 but float64 matrix products gain little on a consumer card, and small arrays lose to launch costs.
 
 ## Summary
